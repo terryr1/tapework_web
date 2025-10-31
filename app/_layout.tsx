@@ -1,0 +1,52 @@
+import 'react-native-reanimated';
+import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useFonts, Quicksand_400Regular, Quicksand_600SemiBold } from '@expo-google-fonts/dev';
+
+import { useColorScheme } from '@/hooks/use-color-scheme';
+
+export const unstable_settings = {
+  anchor: '(tabs)',
+};
+
+export default function RootLayout() {
+  const colorScheme = useColorScheme();
+
+  let [fontsLoaded] = useFonts({
+    Quicksand_600SemiBold,
+    Quicksand_400Regular, // Add all desired font styles here
+  });
+
+  if (!fontsLoaded) {
+    return null; // Or show a loading splash screen
+  }
+
+  const MyTheme = {
+    ...DefaultTheme,
+    colors: {
+      ...DefaultTheme.colors,
+      background: 'rgb(60, 60, 60)',
+      primary: 'rgb(255, 45, 85)',
+      card: 'rgb(0, 0, 0)',
+      text: 'rgb(0, 0, 0)',
+      border: 'rgb(0, 0, 0)',
+      notification: 'rgb(0, 0, 0)',
+    }
+  };
+
+  return (
+    <ThemeProvider value={MyTheme}>
+      <Stack
+        screenOptions={{
+          contentStyle: { backgroundColor: "rgb(249,220,92)" },
+        }}>
+        <Stack.Screen name="auth" options={{ headerShown: false }} />
+        <Stack.Screen name="terms" options={{ headerShown: false }} />
+        <Stack.Screen name="index" options={{ headerShown: false }} />
+        <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
+      </Stack>
+      <StatusBar style="auto" />
+    </ThemeProvider>
+  );
+}
