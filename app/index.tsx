@@ -24,6 +24,27 @@ import Back from '../assets/svg/back.svg';
 import { useAudioPlayer } from './useAudioPlayer';
 import { FrequencyChart } from './FrequencyChart';
 import { Redirect } from 'expo-router';
+import { initializeApp } from 'firebase/app';
+
+// Optionally import the services that you want to use
+// import {...} from 'firebase/auth';
+// import {...} from 'firebase/database';
+// import {...} from 'firebase/firestore';
+// import {...} from 'firebase/functions';
+// import {...} from 'firebase/storage';
+
+// Initialize Firebase
+const firebaseConfig = {
+  apiKey: "AIzaSyCfWQUB3u5odTNKu-s3pqzXI9yMn5l-i3k",
+  authDomain: "tapework-4d285.firebaseapp.com",
+  projectId: "tapework-4d285",
+  storageBucket: "tapework-4d285.firebasestorage.app",
+  messagingSenderId: "531944033263",
+  appId: "1:531944033263:web:e5f2ad770eebc5ae9cc41a",
+  measurementId: "G-0YSCCMLRJL"
+};
+
+const app = initializeApp(firebaseConfig);
 
 //we should let ppl pick the background color and auto change textColor based on which color they pick
 const textColor = 'black';
@@ -51,8 +72,7 @@ export default function HomeScreen() {
   //   percentComplete,
   //   audioBuffer,
   // } = useAudioPlayer(require('../assets/IGottaFeeling.mp3'));
-
-  // return <Redirect href="/terms" />;
+  return <Redirect href="/auth" />;
 
   return (
     <View style={styles.container}>
