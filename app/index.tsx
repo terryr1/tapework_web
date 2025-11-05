@@ -1,31 +1,8 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
-import Player from './player';
-import Recorder from './recorder';
-import { useState, useEffect } from 'react';
-import { View, ScrollView, Animated } from 'react-native';
-import { BoldText, Text } from './text';
-import Cassette from '../assets/svg/cassette.svg';
-import Play from '../assets/svg/play.svg';
-import Pause from '../assets/svg/pause.svg';
-import Plus from '../assets/svg/plus.svg';
-import RecordStop from '../assets/svg/record_stop.svg';
-import Ionicons from '@expo/vector-icons/Ionicons';
-import Record from '../assets/svg/record.svg';
-import Rewind from '../assets/svg/rewind.svg';
-import Forward from '../assets/svg/forward.svg';
-import Back from '../assets/svg/back.svg';
-import { useAudioPlayer } from './useAudioPlayer';
-import { FrequencyChart } from './FrequencyChart';
 import { Redirect } from 'expo-router';
 import { initializeApp } from 'firebase/app';
 import { getAuth, onAuthStateChanged } from "firebase/auth";
+import { useState } from 'react';
 
 // Initialize Firebase
 const firebaseConfig = {

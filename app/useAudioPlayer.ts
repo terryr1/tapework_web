@@ -1,125 +1,127 @@
-import { useEffect, useRef, useState } from "react";
-import {
-  AnalyserNode,
-  AudioBuffer,
-  AudioBufferSourceNode,
-  AudioContext,
-} from "react-native-audio-api";
+// import { useEffect, useRef, useState } from "react";
+// import {
+//   AnalyserNode,
+//   AudioBuffer,
+//   AudioBufferSourceNode,
+//   AudioContext,
+// } from "react-native-audio-api";
 
-export const FFT_SIZE = 512;
-export const GROUP_QUANTITY = 32;
-export const PLAYER_WIDTH = 250;
+// export const FFT_SIZE = 512;
+// export const GROUP_QUANTITY = 32;
+// export const PLAYER_WIDTH = 250;
 
-// from here: https://github.com/friyiajr/AudioVisualizerExample/blob/solution/useAudioPlayer.ts
+// // from here: https://github.com/friyiajr/AudioVisualizerExample/blob/solution/useAudioPlayer.ts
 
-export const useAudioPlayer = (audioUrl: string) => {
+// const useAudioPlayer = (audioUrl: string) => {
 
-    console.log(audioUrl)
+//     // console.log(audioUrl)
 
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [freqs, setFreqs] = useState<Uint8Array>(
-    new Uint8Array(FFT_SIZE / 2).fill(10)
-  );
+//   const [isPlaying, setIsPlaying] = useState(false);
+//   const [isLoading, setIsLoading] = useState(false);
+//   const [freqs, setFreqs] = useState<Uint8Array>(
+//     new Uint8Array(FFT_SIZE / 2).fill(10)
+//   );
 
-  const audioContextRef = useRef<AudioContext | null>(null);
-  const bufferSourceRef = useRef<AudioBufferSourceNode | null>(null);
-  const audioBufferRef = useRef<AudioBuffer | null>(null);
-  const analyserRef = useRef<AnalyserNode | null>(null);
-  const startTimeRef = useRef<number>(0);
-  const pausedTimeRef = useRef<number>(0);
+//   const audioContextRef = useRef<AudioContext | null>(null);
+//   const bufferSourceRef = useRef<AudioBufferSourceNode | null>(null);
+//   const audioBufferRef = useRef<AudioBuffer | null>(null);
+//   const analyserRef = useRef<AnalyserNode | null>(null);
+//   const startTimeRef = useRef<number>(0);
+//   const pausedTimeRef = useRef<number>(0);
 
-  const draw = () => {
-    if (!analyserRef.current) {
-      return;
-    }
+//   const draw = () => {
+//     if (!analyserRef.current) {
+//       return;
+//     }
 
-    const frequencyArrayLength = analyserRef.current.frequencyBinCount;
-    const freqsArray = new Uint8Array(frequencyArrayLength);
-    analyserRef.current.getByteFrequencyData(freqsArray);
+//     const frequencyArrayLength = analyserRef.current.frequencyBinCount;
+//     const freqsArray = new Uint8Array(frequencyArrayLength);
+//     analyserRef.current.getByteFrequencyData(freqsArray);
 
-    setFreqs(freqsArray);
+//     setFreqs(freqsArray);
 
-    requestAnimationFrame(draw);
-  };
+//     requestAnimationFrame(draw);
+//   };
 
-  const handlePlayPause = () => {
-    if (isPlaying) {
-      bufferSourceRef.current?.stop();
-      pausedTimeRef.current = 0;
-      startTimeRef.current = 0;
-    } else {
-      if (!audioContextRef.current || !analyserRef.current) {
-        return;
-      }
+//   const handlePlayPause = () => {
+//     if (isPlaying) {
+//       bufferSourceRef.current?.stop();
+//       pausedTimeRef.current = 0;
+//       startTimeRef.current = 0;
+//     } else {
+//       if (!audioContextRef.current || !analyserRef.current) {
+//         return;
+//       }
 
-      bufferSourceRef.current = audioContextRef.current.createBufferSource();
-      bufferSourceRef.current.buffer = audioBufferRef.current;
-      bufferSourceRef.current.connect(analyserRef.current);
+//       bufferSourceRef.current = audioContextRef.current.createBufferSource();
+//       bufferSourceRef.current.buffer = audioBufferRef.current;
+//       bufferSourceRef.current.connect(analyserRef.current);
 
-      startTimeRef.current = audioContextRef.current.currentTime;
-      bufferSourceRef.current.start();
+//       startTimeRef.current = audioContextRef.current.currentTime;
+//       bufferSourceRef.current.start();
 
-      requestAnimationFrame(draw);
-    }
+//       requestAnimationFrame(draw);
+//     }
 
-    setIsPlaying((prev) => !prev);
-  };
+//     setIsPlaying((prev) => !prev);
+//   };
 
-  const getCurrentPlaybackTime = () => {
-    if (!audioContextRef.current) return 0;
+//   const getCurrentPlaybackTime = () => {
+//     if (!audioContextRef.current) return 0;
 
-    if (isPlaying) {
-      return (
-        pausedTimeRef.current +
-        (audioContextRef.current.currentTime - startTimeRef.current)
-      );
-    } else {
-      return pausedTimeRef.current;
-    }
-  };
+//     if (isPlaying) {
+//       return (
+//         pausedTimeRef.current +
+//         (audioContextRef.current.currentTime - startTimeRef.current)
+//       );
+//     } else {
+//       return pausedTimeRef.current;
+//     }
+//   };
 
-  const percentComplete =
-    getCurrentPlaybackTime() / (audioBufferRef.current?.duration ?? 1);
+//   const percentComplete =
+//     getCurrentPlaybackTime() / (audioBufferRef.current?.duration ?? 1);
 
-  useEffect(() => {
-    if (!audioContextRef.current) {
-      audioContextRef.current = new AudioContext();
-    }
+//   useEffect(() => {
+//     if (!audioContextRef.current) {
+//       audioContextRef.current = new AudioContext();
+//     }
 
-    if (!analyserRef.current) {
-      analyserRef.current = audioContextRef.current.createAnalyser();
-      analyserRef.current.fftSize = FFT_SIZE;
-      analyserRef.current.smoothingTimeConstant = 0.8;
+//     if (!analyserRef.current) {
+//       analyserRef.current = audioContextRef.current.createAnalyser();
+//       analyserRef.current.fftSize = FFT_SIZE;
+//       analyserRef.current.smoothingTimeConstant = 0.8;
 
-      analyserRef.current.connect(audioContextRef.current.destination);
-    }
+//       analyserRef.current.connect(audioContextRef.current.destination);
+//     }
 
-    const fetchBuffer = async () => {
-      setIsLoading(true);
+//     const fetchBuffer = async () => {
+//       setIsLoading(true);
 
-      audioBufferRef.current = await fetch(audioUrl)
-        .then((response) => response.arrayBuffer())
-        .then((arrayBuffer) =>
-          audioContextRef.current!.decodeAudioData(arrayBuffer)
-        );
+//       audioBufferRef.current = await fetch(audioUrl)
+//         .then((response) => response.arrayBuffer())
+//         .then((arrayBuffer) =>
+//           audioContextRef.current!.decodeAudioData(arrayBuffer)
+//         );
 
-      setIsLoading(false);
-    };
+//       setIsLoading(false);
+//     };
 
-    fetchBuffer();
+//     fetchBuffer();
 
-    return () => {
-      audioContextRef.current?.close();
-    };
-  }, [audioUrl]);
+//     return () => {
+//       audioContextRef.current?.close();
+//     };
+//   }, [audioUrl]);
 
-  return {
-    isPlaying,
-    isLoading,
-    freqs,
-    handlePlayPause,
-    percentComplete,
-    audioBuffer: audioBufferRef.current,
-  };
-};
+//   return {
+//     isPlaying,
+//     isLoading,
+//     freqs,
+//     handlePlayPause,
+//     percentComplete,
+//     audioBuffer: audioBufferRef.current,
+//   };
+// };
+
+// export default useAudioPlayer;

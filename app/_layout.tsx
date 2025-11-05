@@ -1,8 +1,11 @@
 import { Quicksand_400Regular, Quicksand_600SemiBold, useFonts } from '@expo-google-fonts/dev';
 import { DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { Stack } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
+import {
+  StatusBar
+} from "react-native";
 import 'react-native-reanimated';
+
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
@@ -39,17 +42,18 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider value={MyTheme}>
+      <StatusBar barStyle={'dark-content'}></StatusBar>
       <Stack
         screenOptions={{
-          contentStyle: { backgroundColor: "#rgb(97, 110, 228)" },
+          contentStyle: { backgroundColor: "rgb(249,220,92)" },
         }}>
         <Stack.Screen name="auth" options={{ headerShown: false }} />
         <Stack.Screen name="terms" options={{ headerShown: false }} />
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="player" options={{ headerShown: false }} />
+        <Stack.Screen name="recorder" options={{ headerShown: false }} />
         <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
       </Stack>
-      <StatusBar style="auto" />
     </ThemeProvider>
   );
 }

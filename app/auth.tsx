@@ -1,17 +1,16 @@
-import React, { useState, useEffect } from "react";
-import {
-    View,
-    Text,
-    StyleSheet,
-    TouchableOpacity,
-    TouchableWithoutFeedback,
-    Keyboard,
-    Platform
-} from "react-native";
-import { Redirect } from 'expo-router';
 import * as AuthSession from 'expo-auth-session';
 import * as Google from "expo-auth-session/providers/google";
-import { getAuth, signInWithCredential, GoogleAuthProvider, onAuthStateChanged } from "firebase/auth";
+import { useRouter } from 'expo-router';
+import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithCredential } from "firebase/auth";
+import React, { useEffect, useState } from "react";
+import {
+    Keyboard,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    TouchableWithoutFeedback,
+    View
+} from "react-native";
 
 // Endpoint
 
@@ -19,9 +18,9 @@ const textColor = 'black';
 
 export default function Auth() {
 
-    const [signedIn, setSignedIn] = useState(false);
     const [code, setCode] = useState('');
     const [tokenResponse, setTokenResponse] = useState<AuthSession.TokenResponse>();
+    const router = useRouter();
 
     const [request, response, googlePromptAsync] = AuthSession.useAuthRequest(
         {
@@ -40,9 +39,7 @@ export default function Auth() {
             // User is signed in, see docs for a list of available properties
             // https://firebase.google.com/docs/reference/js/auth.user
             const uid = user.uid;
-            setSignedIn(true);
-        } else {
-            setSignedIn(false);
+            router.navigate('/recorder');
         }
     });
 
@@ -101,11 +98,6 @@ export default function Auth() {
                     <Text style={style.buttonText}>SIGN IN WITH GOOGLE</Text>
                 </TouchableOpacity>
             </>)
-    }
-
-    if (signedIn) {
-        console.log('should redirect');
-        return <Redirect href="/player" />;
     }
 
     return <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>

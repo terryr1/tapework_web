@@ -2,6 +2,7 @@ import { Dimensions, StyleSheet, TouchableOpacity } from 'react-native';
 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Canvas, Path, Skia } from "@shopify/react-native-skia";
+import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import {
@@ -17,6 +18,8 @@ import Plus from '../assets/svg/plus.svg';
 import Record from '../assets/svg/record.svg';
 import Rewind from '../assets/svg/rewind.svg';
 import { BoldText, Text } from './text';
+import useAudioPlayer from './useAudioPlayer';
+
 
 //we should let ppl pick the background color and auto change textColor based on which color they pick
 const textColor = 'white';
@@ -31,19 +34,20 @@ export default function Player() {
   );
 
   const [curAudio, setCurAudio] = useState('');
-  const [playing, setPlaying] = useState(true);
+  const [playing, setPlaying] = useState(false);
   const [heightSet, setHeightSet] = useState([[0, 0, 0, 0, 0, 0, 0]]);
   const [duration, setDuration] = useState<number>(30000); // default 30s
   const [selectedFeed, setSelectedFeed] = useState('discover')
+  const router = useRouter();
 
-  // const {
-  //   isPlaying,
-  //   isLoading,
-  //   freqs,
-  //   handlePlayPause,
-  //   percentComplete,
-  //   audioBuffer,
-  // } = useAudioPlayer(require('../assets/IGottaFeeling.mp3'));
+  const {
+    isPlaying,
+    isLoading,
+    freqs,
+    handlePlayPause,
+    percentComplete,
+    audioBuffer,
+  } = useAudioPlayer(require('../assets/IGottaFeeling.mp3'));
 
   useEffect(() => {
     if (playing)
@@ -53,11 +57,24 @@ export default function Player() {
   }, [playing])
 
   const playMusic = () => {
-    setHeightSet([[0, 0, 15, 25, 20, 0, 0], [0, 0, 5, 5, 9, 0, 0], [0, 0, 50, 30, 20, 0, 0], [0, 0, 3, 41, 5, 0, 0], [0, 0, 30, 50, 40, 0, 0]]);
+    setHeightSet([[0, 0, 15, 25, 20, 0, 0], [0, 0, 5, 5, 9, 0, 0], [0, 0, 5, 3, 2, 0, 0], [0, 0, 3, 14, 5, 0, 0], [0, 0, 22, 12, 20, 0, 0],
+      [0, 0, 15, 25, 20, 0, 0], [0, 0, 15, 5, 9, 0, 0], [0, 0, 22, 11, 20, 0, 0], [0, 0, 3, 17, 5, 0, 0], [0, 0, 5, 12, 9, 0, 0],
+      [0, 0, 15, 25, 20, 0, 0], [0, 0, 5, 5, 9, 0, 0], [0, 0, 5, 3, 2, 0, 0], [0, 0, 3, 14, 5, 0, 0], [0, 0, 22, 12, 20, 0, 0],
+      [0, 0, 15, 25, 20, 0, 0], [0, 0, 15, 5, 9, 0, 0], [0, 0, 22, 11, 20, 0, 0], [0, 0, 3, 17, 5, 0, 0], [0, 0, 5, 12, 9, 0, 0],
+      [0, 0, 15, 25, 20, 0, 0], [0, 0, 5, 5, 9, 0, 0], [0, 0, 5, 3, 2, 0, 0], [0, 0, 3, 14, 5, 0, 0], [0, 0, 22, 12, 20, 0, 0],
+      [0, 0, 15, 25, 20, 0, 0], [0, 0, 15, 5, 9, 0, 0], [0, 0, 22, 11, 20, 0, 0], [0, 0, 3, 17, 5, 0, 0], [0, 0, 5, 12, 9, 0, 0],
+      [0, 0, 15, 25, 20, 0, 0], [0, 0, 5, 5, 9, 0, 0], [0, 0, 5, 3, 2, 0, 0], [0, 0, 3, 14, 5, 0, 0], [0, 0, 22, 12, 20, 0, 0],
+      [0, 0, 15, 25, 20, 0, 0], [0, 0, 15, 5, 9, 0, 0], [0, 0, 22, 11, 20, 0, 0], [0, 0, 3, 17, 5, 0, 0], [0, 0, 5, 12, 9, 0, 0],
+      [0, 0, 15, 25, 20, 0, 0], [0, 0, 5, 5, 9, 0, 0], [0, 0, 5, 3, 2, 0, 0], [0, 0, 3, 14, 5, 0, 0], [0, 0, 22, 12, 20, 0, 0],
+      [0, 0, 15, 25, 20, 0, 0], [0, 0, 15, 5, 9, 0, 0], [0, 0, 22, 11, 20, 0, 0], [0, 0, 3, 17, 5, 0, 0], [0, 0, 5, 12, 9, 0, 0],
+      [0, 0, 15, 25, 20, 0, 0], [0, 0, 5, 5, 9, 0, 0], [0, 0, 5, 3, 2, 0, 0], [0, 0, 3, 14, 5, 0, 0], [0, 0, 22, 12, 20, 0, 0],
+      [0, 0, 15, 25, 20, 0, 0], [0, 0, 15, 5, 9, 0, 0], [0, 0, 22, 11, 20, 0, 0], [0, 0, 3, 17, 5, 0, 0], [0, 0, 5, 12, 9, 0, 0]]);
+    handlePlayPause();
   }
 
   const stopMusic = () => {
     setHeightSet([[0, 0, 0, 0, 0, 0, 0]]);
+    handlePlayPause();
   }
 
   const { width } = Dimensions.get("window");
@@ -85,14 +102,13 @@ export default function Player() {
 
   // 2. Animate each crest independently
   useEffect(() => {
-
     crestProgress.forEach((progress, i) => {
       const sequence = heightSet.map(h => h[i]);
       // Animate through all values smoothly
       progress.value = 
         withSequence(
           ...sequence.map(val =>
-            withTiming(val, { duration: 1000, easing: Easing.inOut(Easing.ease) })
+            withTiming(val, { duration: 250, easing: Easing.linear })
           )
         )
     });
@@ -102,6 +118,7 @@ export default function Player() {
   const wavePath = useDerivedValue(() => {
     const path = Skia.Path.Make();
     const midY = height / 2;
+    const yValues = [];
 
     for (let i = 0; i < totalPoints; i++) {
       const crestIndex = Math.floor((i % (pointsPerWave * waveCount)) / pointsPerWave);
@@ -116,12 +133,19 @@ export default function Player() {
         crestProgress[nextCrestIndex].value * t;
 
       const y = midY + yBase[i] * amplitude;
-      const x = xPositions[i];
+      
+      yValues.push(y);
+    }
 
+    //offset here bc its a little off center horizontally
+    for (let i = 0; i < totalPoints; i++) {
+      const x = xPositions[i];
+      const offset = 310;
+      const y = yValues[(i + offset) % totalPoints];
       if (i === 0) path.moveTo(x, y);
       else path.lineTo(x, y);
     }
-
+    
     return path;
   }, [...crestProgress]);
 
@@ -179,16 +203,16 @@ export default function Player() {
           <Canvas style={{ width, height, marginBottom: 40 }}>
             <Path
               path={wavePath}
-              strokeWidth={5}
+              strokeWidth={7}
               style={'stroke'}
-              color="white"
+              color={textColor}
             />
           </Canvas>
           {/* <Animated.View
         style={{ width: 100, height: 100, backgroundColor: 'green', opacity }}
       /> */}
           <View style={styles.controls}>
-            <TouchableOpacity>
+            <TouchableOpacity onPress={() => router.navigate('/recorder')}>
               <Record height={30} color={textColor} />
             </TouchableOpacity>
             <TouchableOpacity onPress={() => setPlaying(!playing)}>
