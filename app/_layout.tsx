@@ -1,8 +1,8 @@
-import 'react-native-reanimated';
-import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
+import { Quicksand_400Regular, Quicksand_600SemiBold, useFonts } from '@expo-google-fonts/dev';
+import { DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useFonts, Quicksand_400Regular, Quicksand_600SemiBold } from '@expo-google-fonts/dev';
+import 'react-native-reanimated';
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
@@ -35,15 +35,18 @@ export default function RootLayout() {
     }
   };
 
+  //colors rgb(249,220,92), rgb(97, 110, 228), #f3722c, #43aa8b
+
   return (
     <ThemeProvider value={MyTheme}>
       <Stack
         screenOptions={{
-          contentStyle: { backgroundColor: "rgb(249,220,92)" },
+          contentStyle: { backgroundColor: "#rgb(97, 110, 228)" },
         }}>
         <Stack.Screen name="auth" options={{ headerShown: false }} />
         <Stack.Screen name="terms" options={{ headerShown: false }} />
         <Stack.Screen name="index" options={{ headerShown: false }} />
+        <Stack.Screen name="player" options={{ headerShown: false }} />
         <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
       </Stack>
       <StatusBar style="auto" />

@@ -8,6 +8,7 @@ import {
     Keyboard,
     Platform
 } from "react-native";
+import { Redirect } from 'expo-router';
 import * as AuthSession from 'expo-auth-session';
 import * as Google from "expo-auth-session/providers/google";
 import { getAuth, signInWithCredential, GoogleAuthProvider, onAuthStateChanged } from "firebase/auth";
@@ -18,7 +19,7 @@ const textColor = 'black';
 
 export default function Auth() {
 
-    const [email, setEmail] = useState('');
+    const [signedIn, setSignedIn] = useState(false);
     const [code, setCode] = useState('');
     const [tokenResponse, setTokenResponse] = useState<AuthSession.TokenResponse>();
 
@@ -39,12 +40,9 @@ export default function Auth() {
             // User is signed in, see docs for a list of available properties
             // https://firebase.google.com/docs/reference/js/auth.user
             const uid = user.uid;
-            console.log("User is signed in:", uid);
-            // ... Update UI for signed-in user
+            setSignedIn(true);
         } else {
-            // User is signed out
-            console.log("User is signed out.");
-            // ... Update UI for signed-out user
+            setSignedIn(false);
         }
     });
 
@@ -77,7 +75,6 @@ export default function Auth() {
 
     useEffect(() => {
         if (response?.type === 'success') {
-            console.log(response);
             const { code } = response.params;
             setCode(code);
         }
@@ -91,7 +88,6 @@ export default function Auth() {
 
             // Sign in with credential from the Google user.
             signInWithCredential(auth, credential)
-                .then(res => console.log(res))
                 .catch((error) => {
                     console.log(error);
                 });
@@ -105,6 +101,11 @@ export default function Auth() {
                     <Text style={style.buttonText}>SIGN IN WITH GOOGLE</Text>
                 </TouchableOpacity>
             </>)
+    }
+
+    if (signedIn) {
+        console.log('should redirect');
+        return <Redirect href="/player" />;
     }
 
     return <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
