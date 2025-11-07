@@ -13,6 +13,7 @@ import {
 } from 'expo-audio';
 import { useRouter } from 'expo-router';
 import FFT from 'fft.js';
+import { getAuth } from "firebase/auth";
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import {
@@ -30,6 +31,7 @@ import StopRecord from '../assets/svg/record_stop.svg';
 import Rewind from '../assets/svg/rewind.svg';
 import { BoldText, Text } from './text';
 
+
 export interface RecorderProps {
   updateRecording: Function
 }
@@ -39,13 +41,14 @@ const textColor = 'black';
 export const FFT_SIZE = 512;
 export const GROUP_QUANTITY = 32;
 export const PLAYER_WIDTH = 250;
+const scale = 1;
 
 export default function Player() {
 
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [audioUri, setAudioUri] = useState('');
   const recorderState = useAudioRecorderState(audioRecorder);
-  const player = useAudioPlayer({ uri: audioUri });
+  const player = useAudioPlayer(require('../assets/guitar.mp3'));
 
   const record = async () => {
     console.log('starting to record');
@@ -70,14 +73,14 @@ export default function Player() {
     // compute magnitude
     const magnitudes = output.slice(0, output.length / 2).map(v => Math.abs(v));
     const bass = magnitudes.slice(0, 80);
-    const mid  = magnitudes.slice(80, 400);
+    const mid = magnitudes.slice(80, 400);
     const treble = magnitudes.slice(400, 512);
 
     const avg = (arr: Array<number>) => {
       return arr.reduce((a, b) => a + b, 0) / arr.length;
     }
 
-    setHeightSet([[0, 0, Math.min(5 * avg(bass), 50), Math.min(5 * avg(mid), 50), Math.min(15 * avg(treble), 50), 0, 0]]);
+    setHeightSet([[0, 0, Math.min(5 * scale * avg(bass), 50), Math.min(5 * scale * avg(mid), 50), Math.min(15 * scale * avg(treble), 50), 0, 0]]);
   });
 
   const stopRecording = async () => {
@@ -87,6 +90,38 @@ export default function Player() {
     setAudioUri(audioRecorder.uri || '');
     console.log(audioRecorder.uri);
   };
+
+  const auth = getAuth();
+  const user = auth.currentUser;
+
+  if (!user) {
+    throw new Error("User not signed in");
+  }
+
+  //test api call
+  useEffect(() => {
+    console.log('calling get upload signed url');
+
+    const getUploadUrl = async () => {
+      const idToken = await user.getIdToken();
+      console.log(idToken);
+
+      const response = await fetch("https://tapework-gateway-6sddqqy7.uc.gateway.dev/get-upload-url", {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${idToken}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ fileName: "example.wav" })
+      });
+      return response;
+    }
+
+    getUploadUrl()
+      .then(response => console.log(response))
+      .catch(error => console.error(error));
+
+  }, []);
 
   useEffect(() => {
     (async () => {
@@ -387,7 +422,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     maxWidth: '90%', // keep it from overflowing horizontally
   },
-  
+
   controls: {
     flexDirection: 'row',
     justifyContent: 'space-between',
