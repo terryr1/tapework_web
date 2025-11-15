@@ -8,6 +8,7 @@ import 'react-native-reanimated';
 
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { getLuminance, primaryColor } from './constants';
 
 export const unstable_settings = {
   anchor: '(tabs)',
@@ -38,21 +39,20 @@ export default function RootLayout() {
     }
   };
 
-  //colors rgb(249,220,92), rgb(97, 110, 228), #f3722c, #43aa8b
 
   return (
     <ThemeProvider value={MyTheme}>
-      <StatusBar barStyle={'dark-content'}></StatusBar>
+      <StatusBar barStyle={getLuminance(primaryColor) > 150 ? 'dark-content' : 'light-content'}></StatusBar>
       <Stack
         screenOptions={{
-          contentStyle: { backgroundColor: "rgb(249,220,92)" },
+          contentStyle: { backgroundColor: primaryColor},
+          animation: 'none'
         }}>
-        <Stack.Screen name="auth" options={{ headerShown: false }} />
-        <Stack.Screen name="terms" options={{ headerShown: false }} />
+        <Stack.Screen name="pages/auth" options={{ headerShown: false }} />
         <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen name="player" options={{ headerShown: false }} />
-        <Stack.Screen name="recorder" options={{ headerShown: false }} />
-        <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
+        <Stack.Screen name="pages/artist" options={{ headerShown: false }} />
+        <Stack.Screen name="pages/player" options={{ headerShown: false }} />
+        <Stack.Screen name="pages/recorder" options={{ headerShown: false }} />
       </Stack>
     </ThemeProvider>
   );

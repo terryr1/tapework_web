@@ -239,7 +239,7 @@
          x="115.90256"
          y="264.55045" />
       <circle
-         style="font-variation-settings:'wght' 400;fill:#ff0909;fill-opacity:1;stroke:none;stroke-width:2.057"
+         style="font-variation-settings:'wght' 400;fill:currentColor;fill-opacity:1;stroke:none;stroke-width:2.057"
          id="path9-0"
          cx="44.654816"
          cy="270.42557"

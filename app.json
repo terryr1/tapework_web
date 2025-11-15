@@ -12,7 +12,9 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.tapework",
       "entitlements": {
-        "com.apple.developer.applesignin": ["Default"]
+        "com.apple.developer.applesignin": [
+          "Default"
+        ]
       },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -56,11 +58,13 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Allow $(PRODUCT_NAME) to access your microphone."
+          "microphonePermission": "Allow $(PRODUCT_NAME) to access your microphone.",
+          "recordAudioAndroid": true
         }
       ],
       "expo-font",
-      "react-native-audio-api"
+      "react-native-audio-api",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,

@@ -27,11 +27,6 @@ export default function HomeScreen() {
 
   console.log('Reanimated version:', require('react-native-reanimated').version);
 
-
-  const mockWaveform = Array.from({ length: 300 }, (_, i) =>
-    Math.sin(i / 10) * Math.random()
-  );
-
   const [curAudio, setCurAudio] = useState('');
   const [duration, setDuration] = useState<number>(30000); // default 30s
   const [unauthorized, setUnauthorized] = useState(true);
@@ -56,8 +51,8 @@ export default function HomeScreen() {
   //   audioBuffer,
   // } = useAudioPlayer(require('../assets/IGottaFeeling.mp3'));
   if (unauthorized) {
-    return <Redirect href="/auth" />;
+    return <Redirect href="pages/auth" />;
   } else {
-    return <Redirect href="/player" />;
+    return <Redirect href="pages/player" />;
   }
 }
