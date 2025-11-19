@@ -28,6 +28,7 @@ import Plus from '../../assets/svg/plus.svg';
 import Record from '../../assets/svg/record.svg';
 import StopRecord from '../../assets/svg/record_stop.svg';
 import Rewind from '../../assets/svg/rewind.svg';
+import DotGrid from '../components/dotGrid';
 import { Text } from '../components/text';
 import Visualizer from '../components/visualizer';
 import { textColor } from '../constants';
@@ -62,6 +63,7 @@ export default function Player() {
   const animatedStyleOptions = useAnimatedStyle(() => ({
     ...styles.topSection,
     transform: [{ translateX: nextPageAnimationValue.value }],
+    marginTop: 100,
   }));
 
   const animatedStyleSong = useAnimatedStyle(() => ({
@@ -243,11 +245,12 @@ export default function Player() {
 
   return (
     <View style={styles.container}>
+      <DotGrid />
       <Animated.View style={animatedStyleOptions}>
         <TouchableOpacity onPress={() => {
           router.navigate('/pages/player');
         }}>
-          <Ionicons name="caret-back-outline" size={30} color={textColor} />
+          <Ionicons name="caret-back-outline" size={25} color={textColor} />
         </TouchableOpacity>
         <TouchableOpacity onPress={async () => await onSave()}>
           <Text style={styles.optionName}>Save</Text>
@@ -260,7 +263,7 @@ export default function Player() {
           <Text style={styles.artistName}>Terry</Text>
         </Animated.View>
         <View style={styles.bottomSection}>
-          <Visualizer style={{ marginBottom: 70 }} heights={heightSet[0]} duration={player.duration > 0 ? player.duration : -1} currentTime={player.currentTime}/>
+          <Visualizer style={{ marginBottom: 20 }} heights={heightSet[0]} duration={player.duration > 0 ? player.duration : -1} currentTime={player.currentTime}/>
           <View style={styles.controls}>
             <TouchableOpacity onPress={recorderState.isRecording ? stopRecording : record}>
               {recorderState.isRecording ? <StopRecord height={30} color={textColor} /> : <Record height={30} color={recorderColor} />}
@@ -287,7 +290,6 @@ export default function Player() {
 
 const styles = StyleSheet.create({
   container: {
-    marginTop: 100,
     flex: 1, // This ensures the View takes up the entire screen
     justifyContent: 'space-between', // Centers content vertically
     alignItems: 'center', // Centers content horizontally
@@ -348,7 +350,7 @@ const styles = StyleSheet.create({
   },
   songName: {
     color: textColor,
-    fontSize: 32,
+    fontSize: 28,
     fontWeight: '500',
     marginBottom: 12,
     letterSpacing: 0.5,
@@ -358,16 +360,16 @@ const styles = StyleSheet.create({
   },
   artistName: {
     color: textColor,
-    fontSize: 24,
+    fontSize: 20,
     fontWeight: '400',
-    marginBottom: 20,
+    marginBottom: -30,
     letterSpacing: 0.5,
     textAlign: 'left',
     maxWidth: '90%', // keep it from overflowing horizontally
   },
   optionName: {
     color: textColor,
-    fontSize: 22,
+    fontSize: 20,
     marginBottom: 20,
     textAlign: 'center',
   },

@@ -1,16 +1,15 @@
 import * as AuthSession from 'expo-auth-session';
 import * as Google from "expo-auth-session/providers/google";
 import { useRouter } from 'expo-router';
-import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithCredential } from "firebase/auth";
+import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithCredential, User } from "firebase/auth";
 import React, { useEffect, useState } from "react";
 import {
     StyleSheet,
-    Text,
+    TextInput,
     TouchableOpacity,
     View
 } from "react-native";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { Text } from '../components/text';
 import Visualizer from '../components/visualizer';
 import { textColor } from '../constants';
 
@@ -18,15 +17,11 @@ import { textColor } from '../constants';
 export default function Auth() {
 
     const [code, setCode] = useState('');
+    const [userDataRequired, setUserDataRequired] = useState(false);
     const [tokenResponse, setTokenResponse] = useState<AuthSession.TokenResponse>();
+    const [name, setName] = useState('');
+    const [handle, setHandle] = useState('');
     const router = useRouter();
-    const nextPageAnimationValue = useSharedValue(0);
-
-    const animatedStyleOptions = useAnimatedStyle(() => ({
-        ...styles.topSection,
-        transform: [{ translateX: nextPageAnimationValue.value }],
-    }));
-
 
     const [request, response, googlePromptAsync] = AuthSession.useAuthRequest(
         {
@@ -39,19 +34,51 @@ export default function Auth() {
         Google.discovery
     );
 
+    const getUserInfo = async (user: User) => {
+        const idToken = await user.getIdToken();
+        console.log(idToken);
+
+        const response = await fetch("https://tapework-6sddqqy7.uc.gateway.dev/get-user", {
+            method: "GET",
+            headers: {
+                "Authorization": `Bearer ${idToken}`,
+            },
+        });
+        const responseData = await response.json();
+        return responseData.userData;
+    }
+
+    const updateUserInfo = async () => {
+        const idToken = await auth.currentUser?.getIdToken();
+        console.log(idToken);
+
+        fetch("https://tapework-6sddqqy7.uc.gateway.dev/update-user", {
+            method: "POST",
+            headers: {
+                "Authorization": `Bearer ${idToken}`,
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ name, handle })
+        }).then(() => router.navigate('/pages/player'))
+        .catch((error) => console.log(error));
+    }
+
     const auth = getAuth();
     onAuthStateChanged(auth, (user) => {
         if (user) {
             // User is signed in, see docs for a list of available properties
             // https://firebase.google.com/docs/reference/js/auth.user
             const uid = user.uid;
-            const navigateAction = () => {
-                router.navigate('/pages/player');
-            };
-            nextPageAnimationValue.value = withTiming(-400, { duration: 500, easing: Easing.cubic }, (finished) => {
-                if (finished)
-                    scheduleOnRN(navigateAction);
-            });
+
+            getUserInfo(user).then(userData => {
+                console.log(userData);
+                if (!userData.handle || !userData.name) {
+                    setUserDataRequired(true);
+                } else {
+                    console.log('navigationg to player');
+                    router.navigate('/pages/player');
+                }
+            }).catch((error) => console.log(error));
         }
     });
 
@@ -105,20 +132,53 @@ export default function Auth() {
 
     return (
         <View style={styles.container}>
-            <Animated.View style={animatedStyleOptions}>
-                <View style={styles.options}>
-                    <TouchableOpacity onPress={() => googlePromptAsync()}>
-                        <Text style={styles.optionName}>Sign in with google</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => googlePromptAsync()}>
-                        <Text style={styles.optionName}>Sign in with apple</Text>
-                    </TouchableOpacity>
-                </View>
-            </Animated.View>
+            {userDataRequired ?
+                <View style={styles.topSection}>
+                    <View style={styles.options}>
+                        <View style={{
+                            flexDirection: 'row',
+                            justifyContent: 'space-between',
+                            gap: 15
+                        }}>
+                            <Text style={{ ...styles.optionName, width: 100 }}>
+                                Handle:
+                            </Text>
+                            <TextInput style={{ ...styles.optionName, backgroundColor: 'rgb(40,40,40)', width: 100, borderRadius: 5 }}
+                                autoCapitalize='none'
+                                onChangeText={setHandle} ></TextInput>
+                        </View>
+                        <View style={{
+                            flexDirection: 'row',
+                            justifyContent: 'space-between',
+                            gap: 15
+                        }}>
+                            <Text style={{ ...styles.optionName, width: 100 }}>
+                                Name:
+                            </Text>
+                            <TextInput style={{ ...styles.optionName, backgroundColor: 'rgb(40,40,40)', width: 100, borderRadius: 5 }}
+                                autoCapitalize='none'
+                                onChangeText={setName}></TextInput>
+                        </View>
+                        <TouchableOpacity onPress={updateUserInfo}>
+                            <Text style={styles.optionName}>Save</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View> :
+                <View style={styles.topSection}>
+                    <View style={styles.options}>
+                        <TouchableOpacity onPress={() => googlePromptAsync()}>
+                            <Text style={styles.optionName}>Sign in with google</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity onPress={() => googlePromptAsync()}>
+                            <Text style={styles.optionName}>Sign in with apple</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>}
+
 
             <View style={styles.bottomContainer}>
                 <View style={styles.bottomSection}>
-                    <Visualizer style={{ marginBottom: 117 }} heights={[0, 0, 0, 0, 0, 0, 0]} duration={-1} currentTime={0}/>
+                    <Visualizer style={{ marginBottom: 50 }} heights={[0, 0, 0, 0, 0, 0, 0]} duration={-1} currentTime={0} />
                 </View>
             </View>
         </View>
@@ -159,7 +219,8 @@ const styles = StyleSheet.create({
         fontSize: 22,
         marginBottom: 20,
         letterSpacing: 0.5,
-        textAlign: 'center',
+        textAlign: 'left',
         maxWidth: '90%', // keep it from overflowing horizontally
+        fontFamily: 'Quicksand_400Regular'
     },
 });

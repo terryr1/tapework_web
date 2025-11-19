@@ -45,7 +45,7 @@ export default function RootLayout() {
       <StatusBar barStyle={getLuminance(primaryColor) > 150 ? 'dark-content' : 'light-content'}></StatusBar>
       <Stack
         screenOptions={{
-          contentStyle: { backgroundColor: primaryColor},
+          contentStyle: { backgroundColor: primaryColor },
           animation: 'none'
         }}>
         <Stack.Screen name="pages/auth" options={{ headerShown: false }} />

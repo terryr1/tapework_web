@@ -23,6 +23,7 @@ import Play from '../../assets/svg/play.svg';
 import Plus from '../../assets/svg/plus.svg';
 import Record from '../../assets/svg/record.svg';
 import Rewind from '../../assets/svg/rewind.svg';
+import DotGrid from '../components/dotGrid';
 import { BoldText, Text } from '../components/text';
 import Visualizer from '../components/visualizer';
 import { primaryColor, textColor } from '../constants';
@@ -45,7 +46,7 @@ const scale = 1;
 //and then before we navigate out we do an animation. How do we make sure it resets? i think dont use the back button?
 
 
-export default function Player() {
+export default function Player(props) {
 
     const player = useAudioPlayer(require('../../assets/guitar.mp3'));
     const nextPageAnimationValue = useSharedValue(0);
@@ -57,6 +58,9 @@ export default function Player() {
 
     const auth = getAuth();
     const user = auth.currentUser;
+
+    console.log('props');
+    console.log(props);
 
     if (!user) {
         throw new Error("User not signed in");
@@ -72,12 +76,14 @@ export default function Player() {
     const animatedStyleOptions = useAnimatedStyle(() => ({
         ...styles.topSection,
         transform: [{ translateX: nextPageAnimationValue.value }],
+        marginTop: 100,
     }));
 
     const animatedStyleSong = useAnimatedStyle(() => ({
         width: 300,
         alignItems: 'flex-start',
         backgroundColor: primaryColor,
+        marginBottom: -30,
         transform: [{ translateX: nextPageAnimationValue.value }],
     }));
 
@@ -122,21 +128,24 @@ export default function Player() {
         console.log('calling get upload signed url');
 
         if (user) {
-            const getUploadUrl = async () => {
+            const getClips = async () => {
                 const idToken = await user.getIdToken();
+                console.log(props.artistId);
+                console.log(`https://tapework-6sddqqy7.uc.gateway.dev/get-artist-clips?artistId=${encodeURIComponent(props.artistId)}`);
 
-                const response = await fetch("https://tapework-gateway-6sddqqy7.uc.gateway.dev/get-upload-url", {
-                    method: "POST",
+                const response = await fetch(`https://tapework-6sddqqy7.uc.gateway.dev/get-artist-clips?artistId=${encodeURIComponent(props.artistId)}`, {
+                    method: "GET",
                     headers: {
                         "Authorization": `Bearer ${idToken}`,
-                        "Content-Type": "application/json"
                     },
-                    body: JSON.stringify({ fileName: "example.wav" })
                 });
-                return response;
+                console.log(response);
+                const responseData = await response.json();
+                console.log(responseData);
+                // player.replace(responseData.streamUrl);
             }
 
-            getUploadUrl()
+            getClips()
                 .then(response => console.log(response))
                 .catch(error => console.error(error));
         }
@@ -164,15 +173,16 @@ export default function Player() {
 
     return (
         <View style={styles.container}>
+            <DotGrid />
             <Animated.View style={animatedStyleOptions}>
                 <TouchableOpacity onPress={() => {
                     router.navigate('/pages/player');
                 }} >
-                    <Ionicons name="caret-back-outline" size={30} color={textColor} />
+                    <Ionicons name="caret-back-outline" size={25} color={textColor} />
                 </TouchableOpacity>
                 <BoldText style={styles.artistPageName}>{artistName}</BoldText>
                 <TouchableOpacity onPress={() => { }} >
-                    <Ionicons name="add-outline" size={30} color={textColor} />
+                    <Ionicons name="add-outline" size={25} color={textColor} />
                 </TouchableOpacity>
             </Animated.View>
             <View style={{ ...styles.options, }}>
@@ -194,7 +204,7 @@ export default function Player() {
                         justifyContent: 'space-between',
                         paddingTop: 10,
                     }}>
-                        <BoldText style={{ ...styles.artistPageSongName, color: textColor }} numberOfLines={1} ellipsizeMode="tail" >Just the two of us</BoldText>
+                        <BoldText style={{ ...styles.artistPageSongName, color: textColor, padding: 5, borderLeftWidth: 5,borderColor: '#31a7a6' }} numberOfLines={1} ellipsizeMode="tail" >Just the two of us</BoldText>
                         {/* <Ionicons name="ellipsis-horizontal-outline" size={22} color={textColor} /> */}
                     </View>
                     <View style={{
@@ -247,7 +257,7 @@ export default function Player() {
                     </TouchableOpacity>
                 </Animated.View>
                 <View style={styles.bottomSection}>
-                    <Visualizer style={{ marginBottom: 70 }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime}/>
+                    <Visualizer style={{ marginBottom: 20 }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} />
                     <Animated.View style={styles.controls}>
                         <TouchableOpacity onPress={() => navigateToNewPage('recorder')}>
                             <Record height={30} color={recorderColor}></Record>
@@ -274,7 +284,6 @@ export default function Player() {
 
 const styles = StyleSheet.create({
     container: {
-        marginTop: 100,
         flex: 1, // This ensures the View takes up the entire screen
         justifyContent: 'space-between', // Centers content vertically
         alignItems: 'center', // Centers content horizontally
@@ -283,7 +292,7 @@ const styles = StyleSheet.create({
         color: textColor,
         fontFamily: 'Quicksand_600SemiBold',
         padding: 0,
-        fontSize: 22,
+        fontSize: 20,
         fontWeight: '500',
         textAlign: 'center',
         width: '75%'
@@ -316,10 +325,10 @@ const styles = StyleSheet.create({
         gap: 12,
     },
     options: {
-        flex: 1, // This ensures the View takes up the entire screen
         alignItems: 'flex-start', // Centers content horizontally
         flexDirection: 'row',
         justifyContent: 'space-between',
+        height: '27%',
         width: '75%',
     },
     topSection: {
@@ -338,26 +347,24 @@ const styles = StyleSheet.create({
     },
     songName: {
         color: textColor,
-        fontSize: 32,
+        fontSize: 28,
         fontWeight: '500',
         marginBottom: 12,
-        letterSpacing: 0.5,
         textAlign: 'left',
         maxWidth: '90%', // keep it from overflowing horizontally
         paddingTop: 70,
     },
     artistName: {
         color: textColor,
-        fontSize: 24,
+        fontSize: 20,
         fontWeight: '400',
-        marginBottom: 20,
         letterSpacing: 0.5,
         textAlign: 'left',
         maxWidth: '90%', // keep it from overflowing horizontally
     },
     optionName: {
         color: textColor,
-        fontSize: 22,
+        fontSize: 20,
         marginBottom: 20,
         letterSpacing: 0.5,
         textAlign: 'center',

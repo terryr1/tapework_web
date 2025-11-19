@@ -24,10 +24,11 @@ import Play from '../../assets/svg/play.svg';
 import Plus from '../../assets/svg/plus.svg';
 import Record from '../../assets/svg/record.svg';
 import Rewind from '../../assets/svg/rewind.svg';
+import DotGrid from '../components/dotGrid';
+import MixtapeArt from '../components/mixtape';
 import { BoldText, Text } from '../components/text';
 import Visualizer from '../components/visualizer';
-import { textColor } from '../constants';
-
+import { primaryColor, textColor } from '../constants';
 
 export interface RecorderProps {
   updateRecording: Function
@@ -38,7 +39,7 @@ const recorderColor = '#e4501e'; //default: #ff3131
 export const FFT_SIZE = 512;
 export const GROUP_QUANTITY = 32;
 export const PLAYER_WIDTH = 250;
-const scale = .25;//Platform.OS === 'android' ? .5 : 1;
+const scale = .5;//Platform.OS === 'android' ? .5 : 1;
 
 //designing a transition system for the animations
 //we should split by top section and bottom section the line in the middle should seem like its never moving
@@ -55,10 +56,10 @@ export default function Player() {
   const player = useAudioPlayer('');
   const nextPageAnimationValue = useSharedValue(0);
   const [playing, setPlaying] = useState(false);
-  const [clip, setClip] = useState({ streamUrl: '', title: '', artistName: '' });
+  const [clip, setClip] = useState({ streamUrl: '', title: '', artistName: '', artistId: '' });
   const [menuOpen, setMenuOpen] = useState(false);
   const [visualizerHeights, setVisualizerHeights] = useState([0, 0, 0, 0, 0, 0, 0]);
-  const [selectedFeed, setSelectedFeed] = useState('discover')
+  const [selectedFeed, setSelectedFeed] = useState('discover');
   const router = useRouter();
 
   const auth = getAuth();
@@ -79,12 +80,18 @@ export default function Player() {
   const animatedStyleOptions = useAnimatedStyle(() => ({
     ...styles.topSection,
     transform: [{ translateX: nextPageAnimationValue.value }],
+    marginTop: 100,
   }));
 
   const animatedStyleSong = useAnimatedStyle(() => ({
     width: 300,
     alignItems: 'flex-start',
     transform: [{ translateX: nextPageAnimationValue.value }],
+    marginBottom: -90,
+    zIndex: 20,
+    // borderLeftWidth: 5,
+    borderColor: 'white',
+    padding: 10
   }));
 
   //we can refactor the audio player stuff to be in its own class 
@@ -118,9 +125,11 @@ export default function Player() {
     }
   });
 
-  const navigateToNewPage = async (page: string) => {
+  const navigateToNewPage = async (page: string, props) => {
     const navigateAction = () => {
-      router.navigate(`/pages/${page}`);
+      router.navigate({
+        pathname: `/pages/${page}`, params: props
+      });
     };
     nextPageAnimationValue.value = withTiming(0, { duration: 500, easing: Easing.cubic }, () => {
       scheduleOnRN(navigateAction);
@@ -139,7 +148,7 @@ export default function Player() {
     });
     console.log(response);
     const responseData = await response.json();
-    setClip(responseData);
+    setClip(responseData.clipData);
     console.log(responseData.streamUrl);
     player.replace(responseData.streamUrl);
   }
@@ -170,36 +179,40 @@ export default function Player() {
 
   return (
     <View style={styles.container}>
+      <DotGrid colors={["rgba(25,25,25,1)", "rgba(25,25,25,0)"]} />
       <Animated.View style={animatedStyleOptions}>
         <View style={styles.options}>
           <TouchableOpacity onPress={() => setSelectedFeed('discover')}>
-            {selectedFeed == 'discover' ? (<BoldText style={styles.optionName}>Discover</BoldText>) :
-              (<Text style={styles.optionName}>Discover</Text>)}
+            {selectedFeed == 'discover' ? (<BoldText style={{ ...styles.optionName, padding: 5, borderLeftWidth: 0, borderBottomWidth: 0, borderColor: 'white' }}>Discover</BoldText>) :
+              (<Text style={{ ...styles.optionName, paddingLeft: 5 }}>Discover</Text>)}
           </TouchableOpacity>
           {/* <TouchableOpacity onPress={() => setSelectedFeed('local')}>
             {selectedFeed == 'local' ? (<BoldText style={styles.optionName}>Local</BoldText>) :
               (<Text style={styles.optionName}>Local</Text>)}
           </TouchableOpacity> */}
           <TouchableOpacity onPress={() => setSelectedFeed('feed')}>
-            {selectedFeed == 'feed' ? (<BoldText style={styles.optionName}>Feed</BoldText>) :
-              (<Text style={styles.optionName}>Feed</Text>)}
+            {selectedFeed == 'feed' ? (<BoldText style={{ ...styles.optionName, padding: 5, borderLeftWidth: 0, borderBottomWidth: 0, borderColor: 'white' }}>Feed</BoldText>) :
+              (<Text style={{ ...styles.optionName, paddingLeft: 5 }}>Feed</Text>)}
           </TouchableOpacity>
         </View>
         {menuOpen ?
           (<View style={{ flexDirection: 'column', gap: 25 }}>
             <TouchableOpacity onPress={() => setMenuOpen(false)} >
-              <Ionicons name="chevron-up-outline" size={30} color={textColor} />
+              <Ionicons name="chevron-up-outline" size={25} color={textColor} />
             </TouchableOpacity>
             <TouchableOpacity onPress={() => setMenuOpen(true)} >
-              <Ionicons name="search-outline" size={30} color={textColor} />
+              <Ionicons name="person-circle-outline" size={25} color={textColor} />
             </TouchableOpacity>
             <TouchableOpacity onPress={() => setMenuOpen(true)} >
-              <Ionicons name="settings-outline" size={30} color={textColor} />
+              <Ionicons name="search-outline" size={25} color={textColor} />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setMenuOpen(true)} >
+              <Ionicons name="settings-outline" size={25} color={textColor} />
             </TouchableOpacity>
           </View>) :
           (
             <TouchableOpacity onPress={() => setMenuOpen(true)} >
-              <Ionicons name="chevron-down-outline" size={30} color={textColor} />
+              <Ionicons name="chevron-down-outline" size={25} color={textColor} />
             </TouchableOpacity>)}
 
         {/* <TouchableOpacity onPress={() => {}}>
@@ -207,29 +220,32 @@ export default function Player() {
         </TouchableOpacity> */}
       </Animated.View>
       <View style={styles.bottomContainer}>
+        <MixtapeArt size={300} artUri={require('../../assets/images/art.jpg')} style={{ marginBottom: 40 }}></MixtapeArt>
         <Animated.View style={animatedStyleSong}>
-          <TouchableOpacity onPress={() => navigateToNewPage('artist')}>
+          <TouchableOpacity onPress={() => navigateToNewPage('artist', { artistId: clip.artistId })}>
             <BoldText style={styles.songName}>{clip.title}</BoldText>
             <Text style={styles.artistName}>{clip.artistName}</Text>
           </TouchableOpacity>
+
         </Animated.View>
+        <Visualizer style={{ marginBottom: -100, zIndex: 3 }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} />
         <View style={styles.bottomSection}>
-          <Visualizer style={{ marginBottom: 70 }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} />
+        {/* <DotGrid colors={["rgba(25,25,25,1)", "rgba(25,25,25,0)"]} /> */}
           <Animated.View style={styles.controls}>
-            <TouchableOpacity onPress={() => navigateToNewPage('recorder')}>
+            <TouchableOpacity onPress={() => navigateToNewPage('recorder', {})}>
               <Record height={30} color={recorderColor}></Record>
             </TouchableOpacity>
             <TouchableOpacity onPress={() => setPlaying(!playing)}>
-              {playing ? (<Pause height={30} color={textColor} />) : (<Play height={30} color={textColor} />)}
+              {playing ? (<Pause height={30} color={'black'} />) : (<Play height={30} color={'black'} />)}
             </TouchableOpacity>
             <TouchableOpacity>
-              <Rewind height={30} color={textColor} />
+              <Rewind height={30} color={'black'} />
             </TouchableOpacity>
             <TouchableOpacity onPress={getRandomClipUrl}>
-              <Forward height={30} color={textColor} />
+              <Forward height={30} color={'black'} />
             </TouchableOpacity>
             <TouchableOpacity>
-              <Plus height={30} color={textColor} />
+              <Plus height={30} color={'black'} />
             </TouchableOpacity>
           </Animated.View>
         </View>
@@ -241,7 +257,6 @@ export default function Player() {
 
 const styles = StyleSheet.create({
   container: {
-    marginTop: 100,
     flex: 1, // This ensures the View takes up the entire screen
     justifyContent: 'space-between', // Centers content vertically
     alignItems: 'center', // Centers content horizontally
@@ -250,6 +265,7 @@ const styles = StyleSheet.create({
     flex: 1, // This ensures the View takes up the entire screen
     justifyContent: 'flex-end', // Centers content vertically
     alignItems: 'center', // Centers content horizontally
+    width: '100%'
   },
   optionIndicator: {
     height: 10,
@@ -277,7 +293,11 @@ const styles = StyleSheet.create({
   },
   bottomSection: {
     alignItems: 'center',
-    paddingBottom: 40, // Bottom spacing for safe area
+    backgroundColor: '#FAFAFA',
+    justifyContent: 'center',
+    // paddingBottom: 40, // Bottom spacing for safe area
+    width: '100%',
+    height: '40%'
   },
   cassette: {
     width: '50%',
@@ -285,36 +305,38 @@ const styles = StyleSheet.create({
   },
   songName: {
     color: textColor,
-    fontSize: 32,
+    fontSize: 20,
     fontWeight: '500',
     marginBottom: 12,
-    letterSpacing: 0.5,
     textAlign: 'left',
     maxWidth: '90%', // keep it from overflowing horizontally
   },
   artistName: {
     color: textColor,
-    fontSize: 24,
+    fontSize: 16,
     fontWeight: '400',
-    marginBottom: 20,
-    letterSpacing: 0.5,
     textAlign: 'left',
     maxWidth: '90%', // keep it from overflowing horizontally
+    zIndex: 5
   },
   optionName: {
     color: textColor,
-    fontSize: 22,
+    fontSize: 20,
     marginBottom: 20,
     letterSpacing: 0.5,
     textAlign: 'center',
     maxWidth: '90%', // keep it from overflowing horizontally
+    backgroundColor: primaryColor,
+    paddingVertical: 5,
   },
 
   controls: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     width: '75%',
-    marginBottom: 60,
+    alignItems: 'center',
+    zIndex: 10,
+    // marginBottom: 15,
   },
   text: {
     color: 'white', // Sets the text color to white for contrast
