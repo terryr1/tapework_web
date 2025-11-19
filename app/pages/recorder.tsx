@@ -28,7 +28,6 @@ import Plus from '../../assets/svg/plus.svg';
 import Record from '../../assets/svg/record.svg';
 import StopRecord from '../../assets/svg/record_stop.svg';
 import Rewind from '../../assets/svg/rewind.svg';
-import DotGrid from '../components/dotGrid';
 import { Text } from '../components/text';
 import Visualizer from '../components/visualizer';
 import { textColor } from '../constants';
@@ -245,7 +244,7 @@ export default function Player() {
 
   return (
     <View style={styles.container}>
-      <DotGrid />
+      {/* <DotGrid /> */}
       <Animated.View style={animatedStyleOptions}>
         <TouchableOpacity onPress={() => {
           router.navigate('/pages/player');
