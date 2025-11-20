@@ -7,6 +7,7 @@ import {
     useDerivedValue, useSharedValue,
     withTiming
 } from "react-native-reanimated";
+import { primaryColor } from '../constants';
 
 
 export interface RecorderProps {
@@ -294,9 +295,9 @@ export default function Visualizer(props: Props) {
         <Canvas style={[{ width: width, height }, props.style]}>
 
             {/* TOP REGION CLIPPED */}
-            {/* <Group clip={topArea}>
+            <Group clip={topArea}>
                 <Rect x={0} y={0} width={width} height={height} color={primaryColor} />
-            </Group> */}
+            </Group>
 
             {/* BOTTOM BACKGROUND CLIPPED */}
             <Group clip={bottomArea}>
@@ -340,8 +341,8 @@ export default function Visualizer(props: Props) {
             } */}
             {/* CUT OUT concave bottom corners */}
 
-            {props.corners ? <Path path={bottomLeft} color="white" style="fill" /> : <></>}
-            {props.corners ? <Path path={bottomRight} color="white" style="fill" /> : <></>}
+            {/* {props.corners ? <Path path={bottomLeft} color="white" style="fill" /> : <></>} */}
+            {/* {props.corners ? <Path path={bottomRight} color="white" style="fill" /> : <></>} */}
             {/* <Path path={topLeft} color="rgb(20,20,20)" style="fill" /> */}
             {/* <Path path={topRight} color="rgb(20,20,20)" style="fill" /> */}
         </Canvas>

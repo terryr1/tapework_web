@@ -87,7 +87,7 @@ export default function Player() {
     width: 300,
     alignItems: 'flex-start',
     transform: [{ translateX: nextPageAnimationValue.value }],
-    marginBottom: -20,
+    marginBottom: -40,
     zIndex: 20,
     // borderLeftWidth: 5,
     borderColor: 'white',
@@ -229,9 +229,7 @@ export default function Player() {
         </Animated.View>
         <MixtapeArt
           artUri={require('../../assets/images/art.jpg')}
-          visualizerHeights={visualizerHeights}
-          isPlaying={playing}
-          style={{ marginBottom: 200, zIndex: 10, position: 'absolute' }}
+          style={{ marginBottom: 300, zIndex: 10, position: 'absolute' }}
         />
 
         <Visualizer style={{ marginBottom: -100, zIndex: 3 }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} corners={true} />
