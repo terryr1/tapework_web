@@ -87,7 +87,7 @@ export default function Player() {
     width: 300,
     alignItems: 'flex-start',
     transform: [{ translateX: nextPageAnimationValue.value }],
-    marginBottom: -90,
+    marginBottom: -20,
     zIndex: 20,
     // borderLeftWidth: 5,
     borderColor: 'white',
@@ -179,7 +179,7 @@ export default function Player() {
 
   return (
     <View style={styles.container}>
-      <DotGrid colors={["rgba(25,25,25,1)", "rgba(25,25,25,0)"]} />
+      <DotGrid colors={["rgba(25,25,25,1)", "rgba(25,25,25,0)"]} rows={35} />
       <Animated.View style={animatedStyleOptions}>
         <View style={styles.options}>
           <TouchableOpacity onPress={() => setSelectedFeed('discover')}>
@@ -220,32 +220,49 @@ export default function Player() {
         </TouchableOpacity> */}
       </Animated.View>
       <View style={styles.bottomContainer}>
-        <MixtapeArt size={300} artUri={require('../../assets/images/art.jpg')} style={{ marginBottom: 40 }}></MixtapeArt>
         <Animated.View style={animatedStyleSong}>
           <TouchableOpacity onPress={() => navigateToNewPage('artist', { artistId: clip.artistId })}>
-            <BoldText style={styles.songName}>{clip.title}</BoldText>
+            <BoldText style={styles.songName} numberOfLines={1}>{clip.title}</BoldText>
             <Text style={styles.artistName}>{clip.artistName}</Text>
           </TouchableOpacity>
 
         </Animated.View>
-        <Visualizer style={{ marginBottom: -100, zIndex: 3 }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} />
+        <MixtapeArt
+          artUri={require('../../assets/images/art.jpg')}
+          visualizerHeights={visualizerHeights}
+          isPlaying={playing}
+          style={{ marginBottom: 200, zIndex: 10, position: 'absolute' }}
+        />
+
+        <Visualizer style={{ marginBottom: -100, zIndex: 3 }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} corners={true} />
+        {/* <Visualizer style={{ marginBottom: 101, zIndex: 30, position: 'absolute' }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} corners={false} /> */}
+
         <View style={styles.bottomSection}>
-        {/* <DotGrid colors={["rgba(25,25,25,1)", "rgba(25,25,25,0)"]} /> */}
+          {/* <DotGrid colors={["rgba(225, 225, 225, 0)", "rgb(225, 225, 225)"]} rows={20}  */}
+          {/* style={{height: '100%', marginTop: 130}}/> */}
           <Animated.View style={styles.controls}>
             <TouchableOpacity onPress={() => navigateToNewPage('recorder', {})}>
-              <Record height={30} color={recorderColor}></Record>
+              <Record height={30} color={recorderColor} style={{
+                shadowContainer: {
+                  shadowColor: 'black', // Color of the shadow
+                  shadowOffset: { width: 0, height: 2 }, // Offset of the shadow (x, y)
+                  shadowOpacity: 0.25, // Opacity of the shadow
+                  shadowRadius: 3.84, // Blur radius of the shadow
+                  // Other styles for your component
+                },
+              }}></Record>
             </TouchableOpacity>
             <TouchableOpacity onPress={() => setPlaying(!playing)}>
-              {playing ? (<Pause height={30} color={'black'} />) : (<Play height={30} color={'black'} />)}
+              {playing ? (<Pause height={30} color={primaryColor} />) : (<Play height={30} color={primaryColor} />)}
             </TouchableOpacity>
             <TouchableOpacity>
-              <Rewind height={30} color={'black'} />
+              <Rewind height={30} color={primaryColor} />
             </TouchableOpacity>
             <TouchableOpacity onPress={getRandomClipUrl}>
-              <Forward height={30} color={'black'} />
+              <Forward height={30} color={primaryColor} />
             </TouchableOpacity>
             <TouchableOpacity>
-              <Plus height={30} color={'black'} />
+              <Plus height={30} color={primaryColor} />
             </TouchableOpacity>
           </Animated.View>
         </View>
@@ -297,7 +314,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     // paddingBottom: 40, // Bottom spacing for safe area
     width: '100%',
-    height: '40%'
+    height: '40%',
   },
   cassette: {
     width: '50%',
@@ -310,14 +327,21 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     textAlign: 'left',
     maxWidth: '90%', // keep it from overflowing horizontally
+    backgroundColor: 'rgba(20,20,20,.5)',
+    borderRadius: 5,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
   },
   artistName: {
     color: textColor,
     fontSize: 16,
     fontWeight: '400',
     textAlign: 'left',
-    maxWidth: '90%', // keep it from overflowing horizontally
-    zIndex: 5
+    alignSelf: 'flex-start', // keep it from overflowing horizontally
+    zIndex: 5,
+    backgroundColor: 'rgba(20,20,20,.5)',
+    borderRadius: 5,
+    paddingHorizontal: 5
   },
   optionName: {
     color: textColor,
@@ -335,7 +359,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     width: '75%',
     alignItems: 'center',
-    zIndex: 10,
+    zIndex: 50,
     // marginBottom: 15,
   },
   text: {

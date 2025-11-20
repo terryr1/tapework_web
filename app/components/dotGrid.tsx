@@ -14,10 +14,11 @@ import { Dimensions, StyleProp, StyleSheet, View, ViewStyle } from "react-native
   type Props = {
     colors: Array<string>;             // width of tape
     style?: StyleProp<ViewStyle>;
+    rows: number;
 };
   
   const DotGrid = (props: Props) => {
-    const rows = 35;
+    const rows = props.rows;
     const cols = 45;
     const dotSize = 5;
     const spacing = 12;

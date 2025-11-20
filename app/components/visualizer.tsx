@@ -7,7 +7,6 @@ import {
     useDerivedValue, useSharedValue,
     withTiming
 } from "react-native-reanimated";
-import { primaryColor } from '../constants';
 
 
 export interface RecorderProps {
@@ -19,6 +18,7 @@ type Props = {
     currentTime: number,
     duration: number,
     style?: StyleProp<ViewStyle>;
+    corners: boolean;
 };
 
 export default function Visualizer(props: Props) {
@@ -239,7 +239,7 @@ export default function Visualizer(props: Props) {
     // });
 
 
-    const radius = 50;
+    const radius = 30;
     const offsetY = 99;
     const offsetY2 = 100;
 
@@ -294,9 +294,9 @@ export default function Visualizer(props: Props) {
         <Canvas style={[{ width: width, height }, props.style]}>
 
             {/* TOP REGION CLIPPED */}
-            <Group clip={topArea}>
+            {/* <Group clip={topArea}>
                 <Rect x={0} y={0} width={width} height={height} color={primaryColor} />
-            </Group>
+            </Group> */}
 
             {/* BOTTOM BACKGROUND CLIPPED */}
             <Group clip={bottomArea}>
@@ -305,9 +305,9 @@ export default function Visualizer(props: Props) {
 
             <Path
                 path={wavePath}
-                strokeWidth={7}
+                strokeWidth={1}
                 style={'stroke'}
-                color={'#e4501e'}
+                color={'#FAFAFA'} //'#e4501e'
             />
             {/* <Path
                 path={wavePath2}
@@ -339,8 +339,9 @@ export default function Visualizer(props: Props) {
                 /> : <></>
             } */}
             {/* CUT OUT concave bottom corners */}
-            {/* <Path path={bottomLeft} color="white" style="fill" /> */}
-            {/* <Path path={bottomRight} color="white" style="fill" /> */}
+
+            {props.corners ? <Path path={bottomLeft} color="white" style="fill" /> : <></>}
+            {props.corners ? <Path path={bottomRight} color="white" style="fill" /> : <></>}
             {/* <Path path={topLeft} color="rgb(20,20,20)" style="fill" /> */}
             {/* <Path path={topRight} color="rgb(20,20,20)" style="fill" /> */}
         </Canvas>
