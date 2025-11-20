@@ -8,6 +8,7 @@ import 'react-native-reanimated';
 
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { ColorProvider } from './components/ColorContext';
 import { getLuminance, primaryColor } from './constants';
 
 export const unstable_settings = {
@@ -42,18 +43,21 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider value={MyTheme}>
-      <StatusBar barStyle={getLuminance(primaryColor) > 150 ? 'dark-content' : 'light-content'}></StatusBar>
-      <Stack
-        screenOptions={{
-          contentStyle: { backgroundColor: primaryColor },
-          animation: 'none'
-        }}>
-        <Stack.Screen name="pages/auth" options={{ headerShown: false }} />
-        <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen name="pages/artist" options={{ headerShown: false }} />
-        <Stack.Screen name="pages/player" options={{ headerShown: false }} />
-        <Stack.Screen name="pages/recorder" options={{ headerShown: false }} />
-      </Stack>
+      <ColorProvider>
+        <StatusBar barStyle={getLuminance(primaryColor) > 150 ? 'dark-content' : 'light-content'}></StatusBar>
+        <Stack
+          screenOptions={{
+            contentStyle: { backgroundColor: primaryColor },
+            animation: 'none'
+          }}>
+          <Stack.Screen name="pages/auth" options={{ headerShown: false }} />
+          <Stack.Screen name="index" options={{ headerShown: false }} />
+          <Stack.Screen name="pages/artist" options={{ headerShown: false }} />
+          <Stack.Screen name="pages/player" options={{ headerShown: false }} />
+          <Stack.Screen name="pages/recorder" options={{ headerShown: false }} />
+        </Stack>
+      </ColorProvider>
+
     </ThemeProvider>
   );
 }

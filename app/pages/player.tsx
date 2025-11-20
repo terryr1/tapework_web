@@ -24,11 +24,12 @@ import Play from '../../assets/svg/play.svg';
 import Plus from '../../assets/svg/plus.svg';
 import Record from '../../assets/svg/record.svg';
 import Rewind from '../../assets/svg/rewind.svg';
+import { useAccentColor } from '../components/ColorContext';
 import DotGrid from '../components/dotGrid';
 import MixtapeArt from '../components/mixtape';
 import { BoldText, Text } from '../components/text';
 import Visualizer from '../components/visualizer';
-import { primaryColor, textColor } from '../constants';
+import { getLuminance, primaryColor, textColor } from '../constants';
 
 export interface RecorderProps {
   updateRecording: Function
@@ -61,6 +62,8 @@ export default function Player() {
   const [visualizerHeights, setVisualizerHeights] = useState([0, 0, 0, 0, 0, 0, 0]);
   const [selectedFeed, setSelectedFeed] = useState('discover');
   const router = useRouter();
+  const { accentColor, updateAccentColor } = useAccentColor();
+  const [controlColor, setControlColor] = useState(primaryColor);
 
   const auth = getAuth();
   const user = auth.currentUser;
@@ -87,7 +90,7 @@ export default function Player() {
     width: 300,
     alignItems: 'flex-start',
     transform: [{ translateX: nextPageAnimationValue.value }],
-    marginBottom: -40,
+    marginBottom: 75,
     zIndex: 20,
     // borderLeftWidth: 5,
     borderColor: 'white',
@@ -125,6 +128,10 @@ export default function Player() {
     }
   });
 
+  useEffect(() => {
+    setControlColor(getLuminance(accentColor) > 150 ? primaryColor : 'white');
+  }, [accentColor]);
+
   const navigateToNewPage = async (page: string, props) => {
     const navigateAction = () => {
       router.navigate({
@@ -151,6 +158,7 @@ export default function Player() {
     setClip(responseData.clipData);
     console.log(responseData.streamUrl);
     player.replace(responseData.streamUrl);
+    updateAccentColor(require('../../assets/images/art.jpg'));
   }
 
   //test api call
@@ -235,32 +243,24 @@ export default function Player() {
         <Visualizer style={{ marginBottom: -100, zIndex: 3 }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} corners={true} />
         {/* <Visualizer style={{ marginBottom: 101, zIndex: 30, position: 'absolute' }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} corners={false} /> */}
 
-        <View style={styles.bottomSection}>
+        <View style={{ ...styles.bottomSection, backgroundColor: accentColor }}>
           {/* <DotGrid colors={["rgba(225, 225, 225, 0)", "rgb(225, 225, 225)"]} rows={20}  */}
           {/* style={{height: '100%', marginTop: 130}}/> */}
           <Animated.View style={styles.controls}>
             <TouchableOpacity onPress={() => navigateToNewPage('recorder', {})}>
-              <Record height={30} color={recorderColor} style={{
-                shadowContainer: {
-                  shadowColor: 'black', // Color of the shadow
-                  shadowOffset: { width: 0, height: 2 }, // Offset of the shadow (x, y)
-                  shadowOpacity: 0.25, // Opacity of the shadow
-                  shadowRadius: 3.84, // Blur radius of the shadow
-                  // Other styles for your component
-                },
-              }}></Record>
+              <Record height={30} color={recorderColor} ></Record>
             </TouchableOpacity>
             <TouchableOpacity onPress={() => setPlaying(!playing)}>
-              {playing ? (<Pause height={30} color={primaryColor} />) : (<Play height={30} color={primaryColor} />)}
+              {playing ? (<Pause height={30} color={controlColor} />) : (<Play height={30} color={controlColor} />)}
             </TouchableOpacity>
             <TouchableOpacity>
-              <Rewind height={30} color={primaryColor} />
+              <Rewind height={30} color={controlColor} />
             </TouchableOpacity>
             <TouchableOpacity onPress={getRandomClipUrl}>
-              <Forward height={30} color={primaryColor} />
+              <Forward height={30} color={controlColor} />
             </TouchableOpacity>
             <TouchableOpacity>
-              <Plus height={30} color={primaryColor} />
+              <Plus height={30} color={controlColor} />
             </TouchableOpacity>
           </Animated.View>
         </View>
@@ -308,7 +308,6 @@ const styles = StyleSheet.create({
   },
   bottomSection: {
     alignItems: 'center',
-    backgroundColor: '#FAFAFA',
     justifyContent: 'center',
     // paddingBottom: 40, // Bottom spacing for safe area
     width: '100%',
@@ -358,7 +357,7 @@ const styles = StyleSheet.create({
     width: '75%',
     alignItems: 'center',
     zIndex: 50,
-    // marginBottom: 15,
+    marginBottom: 10,
   },
   text: {
     color: 'white', // Sets the text color to white for contrast

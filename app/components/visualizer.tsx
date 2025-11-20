@@ -8,6 +8,7 @@ import {
     withTiming
 } from "react-native-reanimated";
 import { primaryColor } from '../constants';
+import { useAccentColor } from './ColorContext';
 
 
 export interface RecorderProps {
@@ -26,7 +27,7 @@ export default function Visualizer(props: Props) {
 
     const heights = props.heights;
     const progress = useSharedValue(0);
-
+    const { accentColor } = useAccentColor();
 
     if (props.duration > 0) {
         progress.value = withTiming(props.currentTime / props.duration, {
@@ -301,14 +302,14 @@ export default function Visualizer(props: Props) {
 
             {/* BOTTOM BACKGROUND CLIPPED */}
             <Group clip={bottomArea}>
-                <Rect x={0} y={0} width={width} height={height} color='#FAFAFA' />
+                <Rect x={0} y={0} width={width} height={height} color={accentColor} />
             </Group>
 
             <Path
                 path={wavePath}
-                strokeWidth={1}
+                strokeWidth={7}
                 style={'stroke'}
-                color={'#FAFAFA'} //'#e4501e'
+                color={'white'} //'#e4501e'
             />
             {/* <Path
                 path={wavePath2}
