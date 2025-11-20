@@ -7,7 +7,7 @@ import {
     useDerivedValue, useSharedValue,
     withTiming
 } from "react-native-reanimated";
-import { primaryColor } from '../constants';
+import { getLuminance, primaryColor } from '../constants';
 import { useAccentColor } from './ColorContext';
 
 
@@ -307,9 +307,9 @@ export default function Visualizer(props: Props) {
 
             <Path
                 path={wavePath}
-                strokeWidth={7}
+                strokeWidth={getLuminance(accentColor) > 150 ? 1 : 1}
                 style={'stroke'}
-                color={'white'} //'#e4501e'
+                color={getLuminance(accentColor) > 150 ? accentColor : accentColor} //'#e4501e'
             />
             {/* <Path
                 path={wavePath2}

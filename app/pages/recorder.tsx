@@ -28,9 +28,10 @@ import Plus from '../../assets/svg/plus.svg';
 import Record from '../../assets/svg/record.svg';
 import StopRecord from '../../assets/svg/record_stop.svg';
 import Rewind from '../../assets/svg/rewind.svg';
+import { useAccentColor } from '../components/ColorContext';
 import { Text } from '../components/text';
 import Visualizer from '../components/visualizer';
-import { textColor } from '../constants';
+import { getLuminance, primaryColor, textColor } from '../constants';
 
 export interface RecorderProps {
   updateRecording: Function
@@ -52,6 +53,13 @@ export default function Player() {
   const recorderState = useAudioRecorderState(audioRecorder);
   const player = useAudioPlayer('');
   const nextPageAnimationValue = useSharedValue(0);
+  const { accentColor } = useAccentColor();
+  const [controlColor, setControlColor] = useState(primaryColor);
+
+
+  useEffect(() => {
+    setControlColor(getLuminance(accentColor) > 200 ? primaryColor : 'white');
+  }, [accentColor]);
 
   const record = async () => {
     console.log('starting to record');
@@ -265,19 +273,19 @@ export default function Player() {
           <Visualizer style={{ marginBottom: 20 }} heights={heightSet[0]} duration={player.duration > 0 ? player.duration : -1} currentTime={player.currentTime}/>
           <View style={styles.controls}>
             <TouchableOpacity onPress={recorderState.isRecording ? stopRecording : record}>
-              {recorderState.isRecording ? <StopRecord height={30} color={textColor} /> : <Record height={30} color={recorderColor} />}
+              {recorderState.isRecording ? <StopRecord height={30} color={recorderColor} /> : <Record height={30} color={recorderColor} />}
             </TouchableOpacity>
             <TouchableOpacity onPress={() => setPlaying(!playing)}>
-              {playing ? (<Pause height={30} color={textColor} />) : (<Play height={30} color={textColor} />)}
+              {playing ? (<Pause height={30} color={controlColor} />) : (<Play height={30} color={controlColor} />)}
             </TouchableOpacity>
             <TouchableOpacity disabled={true} style={{ opacity: 0.5 }}>
-              <Rewind height={30} color={textColor} />
+              <Rewind height={30} color={controlColor} />
             </TouchableOpacity>
             <TouchableOpacity disabled={true} style={{ opacity: 0.5 }}>
-              <Forward height={30} color={textColor} />
+              <Forward height={30} color={controlColor} />
             </TouchableOpacity>
             <TouchableOpacity disabled={true} style={{ opacity: 0.5 }}>
-              <Plus height={30} color={textColor} />
+              <Plus height={30} color={controlColor} />
             </TouchableOpacity>
           </View>
         </View>

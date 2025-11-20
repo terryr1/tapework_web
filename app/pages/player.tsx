@@ -18,12 +18,7 @@ import Animated, {
   withTiming
 } from "react-native-reanimated";
 import { scheduleOnRN } from 'react-native-worklets';
-import Forward from '../../assets/svg/forward.svg';
-import Pause from '../../assets/svg/pause.svg';
-import Play from '../../assets/svg/play.svg';
-import Plus from '../../assets/svg/plus.svg';
 import Record from '../../assets/svg/record.svg';
-import Rewind from '../../assets/svg/rewind.svg';
 import { useAccentColor } from '../components/ColorContext';
 import DotGrid from '../components/dotGrid';
 import MixtapeArt from '../components/mixtape';
@@ -52,6 +47,58 @@ interface ClipState {
   title: string;
   artistName: string;
 }
+
+export const addAlpha = (color: string, alpha: number): string => {
+  // Clamp alpha between 0 and 1
+  alpha = Math.max(0, Math.min(1, alpha));
+
+  // Handle hex format (#RGB or #RRGGBB)
+  if (color.startsWith('#')) {
+    let hex = color.replace('#', '');
+
+    // Convert 3-digit hex to 6-digit
+    if (hex.length === 3) {
+      hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
+    }
+
+    const r = parseInt(hex.substring(0, 2), 16);
+    const g = parseInt(hex.substring(2, 4), 16);
+    const b = parseInt(hex.substring(4, 6), 16);
+
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+
+  // Handle rgb() or rgba() format
+  if (color.startsWith('rgb')) {
+    const match = color.match(/\d+(\.\d+)?/g);
+    if (match && match.length >= 3) {
+      const r = match[0];
+      const g = match[1];
+      const b = match[2];
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+  }
+
+  // Handle named colors (basic fallback - convert to rgba)
+  // For production, you might want a more comprehensive color name map
+  const namedColors: { [key: string]: string } = {
+    'white': 'rgba(255, 255, 255,',
+    'black': 'rgba(0, 0, 0,',
+    'red': 'rgba(255, 0, 0,',
+    'green': 'rgba(0, 255, 0,',
+    'blue': 'rgba(0, 0, 255,',
+    // Add more as needed
+  };
+
+  const lowerColor = color.toLowerCase();
+  if (namedColors[lowerColor]) {
+    return `${namedColors[lowerColor]} ${alpha})`;
+  }
+
+  // Fallback: return as-is (shouldn't happen with valid colors)
+  console.warn(`Unable to parse color: ${color}`);
+  return color;
+};
 
 export default function Player() {
   const player = useAudioPlayer('');
@@ -90,7 +137,7 @@ export default function Player() {
     width: 300,
     alignItems: 'flex-start',
     transform: [{ translateX: nextPageAnimationValue.value }],
-    marginBottom: 75,
+    marginBottom: 65,
     zIndex: 20,
     // borderLeftWidth: 5,
     borderColor: 'white',
@@ -129,7 +176,7 @@ export default function Player() {
   });
 
   useEffect(() => {
-    setControlColor(getLuminance(accentColor) > 150 ? primaryColor : 'white');
+    setControlColor(getLuminance(accentColor) > 200 ? primaryColor : 'white');
   }, [accentColor]);
 
   const navigateToNewPage = async (page: string, props) => {
@@ -187,7 +234,7 @@ export default function Player() {
 
   return (
     <View style={styles.container}>
-      <DotGrid colors={["rgba(25,25,25,1)", "rgba(25,25,25,0)"]} rows={35} />
+      <DotGrid colors={[addAlpha(accentColor, .5), "rgba(25,25,25,0)"]} rows={35} />
       <Animated.View style={animatedStyleOptions}>
         <View style={styles.options}>
           <TouchableOpacity onPress={() => setSelectedFeed('discover')}>
@@ -233,11 +280,10 @@ export default function Player() {
             <BoldText style={styles.songName} numberOfLines={1}>{clip.title}</BoldText>
             <Text style={styles.artistName}>{clip.artistName}</Text>
           </TouchableOpacity>
-
         </Animated.View>
         <MixtapeArt
           artUri={require('../../assets/images/art.jpg')}
-          style={{ marginBottom: 300, zIndex: 10, position: 'absolute' }}
+          style={{ marginBottom: 240, zIndex: 10, position: 'absolute' }}
         />
 
         <Visualizer style={{ marginBottom: -100, zIndex: 3 }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} corners={true} />
@@ -248,19 +294,20 @@ export default function Player() {
           {/* style={{height: '100%', marginTop: 130}}/> */}
           <Animated.View style={styles.controls}>
             <TouchableOpacity onPress={() => navigateToNewPage('recorder', {})}>
-              <Record height={30} color={recorderColor} ></Record>
+              <Record height={35} color={recorderColor} ></Record>
+            </TouchableOpacity>
+            <TouchableOpacity>
+              <Ionicons name="play-back-outline" size={35} color={getLuminance(accentColor) > 150 ? 'black' : 'white'} />
             </TouchableOpacity>
             <TouchableOpacity onPress={() => setPlaying(!playing)}>
-              {playing ? (<Pause height={30} color={controlColor} />) : (<Play height={30} color={controlColor} />)}
-            </TouchableOpacity>
-            <TouchableOpacity>
-              <Rewind height={30} color={controlColor} />
+              {playing ? (<Ionicons name="pause-circle" size={75} color={getLuminance(accentColor) > 150 ? 'black' : 'white'} />) : 
+              (<Ionicons name="play-circle" size={75} color={getLuminance(accentColor) > 150 ? 'black' : 'white'} />)}
             </TouchableOpacity>
             <TouchableOpacity onPress={getRandomClipUrl}>
-              <Forward height={30} color={controlColor} />
+              <Ionicons name="play-forward-outline" size={35} color={getLuminance(accentColor) > 150 ? 'black' : 'white'} />
             </TouchableOpacity>
             <TouchableOpacity>
-              <Plus height={30} color={controlColor} />
+              <Ionicons name="add-circle" size={35} color={getLuminance(accentColor) > 150 ? 'black' : 'white'} />
             </TouchableOpacity>
           </Animated.View>
         </View>
@@ -311,7 +358,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     // paddingBottom: 40, // Bottom spacing for safe area
     width: '100%',
-    height: '40%',
+    height: '30%',
   },
   cassette: {
     width: '50%',
@@ -347,17 +394,17 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     textAlign: 'center',
     maxWidth: '90%', // keep it from overflowing horizontally
-    backgroundColor: primaryColor,
-    paddingVertical: 5,
+    backgroundColor: 'rgba(20,20,20,1)',
+    borderRadius: 5,
+    padding: 5
   },
-
   controls: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    width: '75%',
+    width: '85%',
     alignItems: 'center',
     zIndex: 50,
-    marginBottom: 10,
+    marginBottom: 10
   },
   text: {
     color: 'white', // Sets the text color to white for contrast
