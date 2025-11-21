@@ -22,6 +22,7 @@ import Record from '../../assets/svg/record.svg';
 import { useAccentColor } from '../components/ColorContext';
 import DotGrid from '../components/dotGrid';
 import MixtapeArt from '../components/mixtape';
+import SongProgressBar from '../components/progressBar';
 import { BoldText, Text } from '../components/text';
 import Visualizer from '../components/visualizer';
 import { getLuminance, primaryColor, textColor } from '../constants';
@@ -277,7 +278,16 @@ export default function Player() {
           artUri={require('../../assets/images/art.jpg')}
           style={{ marginBottom: 200, zIndex: 10, position: 'absolute' }}
         />
-
+        <SongProgressBar
+  progress={player.currentTime / player.duration } // 60% through the song
+  onSeek={(position) => {
+    player.seekTo(position * player.duration);
+  }}
+  trackColor="rgb(20,20,20,.5)"
+  progressColor="#fff"
+  thumbColor="#fff"
+  style={{zIndex: 100, width: '70%', position: 'absolute', marginBottom: 210}}
+/>
         <Visualizer style={{ marginBottom: -100, zIndex: 3 }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} corners={true} />
         {/* <Visualizer style={{ marginBottom: 101, zIndex: 30, position: 'absolute' }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} corners={false} /> */}
 
