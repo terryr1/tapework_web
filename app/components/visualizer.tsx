@@ -306,9 +306,9 @@ export default function Visualizer(props: Props) {
 
             <Path
                 path={wavePath}
-                strokeWidth={1}
+                strokeWidth={7}
                 style={'stroke'}
-                color={accentColor} //'#e4501e'
+                color={'white'} //'#e4501e'
             />
             {/* <Path
                 path={wavePath2}

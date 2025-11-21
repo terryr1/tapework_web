@@ -1,6 +1,5 @@
-import { StyleSheet, TouchableOpacity } from 'react-native';
-
 import Ionicons from '@expo/vector-icons/Ionicons';
+import Color from 'color';
 import {
   requestRecordingPermissionsAsync,
   useAudioPlayer,
@@ -10,7 +9,7 @@ import { useRouter } from 'expo-router';
 import FFT from 'fft.js';
 import { getAuth } from "firebase/auth";
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -20,9 +19,9 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 import Record from '../../assets/svg/record.svg';
 import { useAccentColor } from '../components/ColorContext';
-import DotGrid from '../components/dotGrid';
 import MixtapeArt from '../components/mixtape';
 import SongProgressBar from '../components/progressBar';
+import SpinningReels from '../components/reel';
 import { BoldText, Text } from '../components/text';
 import Visualizer from '../components/visualizer';
 import { getLuminance, primaryColor, textColor } from '../constants';
@@ -32,7 +31,7 @@ export interface RecorderProps {
 }
 
 //we should let ppl pick the background color and auto change textColor based on which color they pick
-const recorderColor = '#e4501e'; //default: #ff3131
+const recorderColor = Color('red').desaturate(.3).hex(); //default: #ff3131
 export const FFT_SIZE = 512;
 export const GROUP_QUANTITY = 32;
 export const PLAYER_WIDTH = 250;
@@ -135,10 +134,9 @@ export default function Player() {
   }));
 
   const animatedStyleSong = useAnimatedStyle(() => ({
-    width: 300,
+    width: 350,
     alignItems: 'flex-start',
-    transform: [{ translateX: nextPageAnimationValue.value }],
-    marginBottom: 70,
+    marginBottom: -15,
     zIndex: 20,
     // borderLeftWidth: 5,
     borderColor: 'white',
@@ -235,7 +233,7 @@ export default function Player() {
 
   return (
     <View style={styles.container}>
-      <DotGrid colors={[addAlpha(accentColor, .5), "rgba(25,25,25,0)"]} rows={35} />
+      {/* <DotGrid colors={[addAlpha(accentColor, .5), "rgba(25,25,25,0)"]} rows={35} /> */}
       <Animated.View style={animatedStyleOptions}>
         <View style={styles.options}>
           <TouchableOpacity onPress={() => setSelectedFeed('discover')}>
@@ -246,21 +244,21 @@ export default function Player() {
             {selectedFeed == 'local' ? (<BoldText style={styles.optionName}>Local</BoldText>) :
               (<Text style={styles.optionName}>Local</Text>)}
           </TouchableOpacity> */}
-          <TouchableOpacity onPress={() => setSelectedFeed('feed')}>
+          {/* <TouchableOpacity onPress={() => setSelectedFeed('feed')}>
             {selectedFeed == 'feed' ? (<BoldText style={{ ...styles.optionName, padding: 5, borderLeftWidth: 0, borderBottomWidth: 0, borderColor: 'white' }}>Feed</BoldText>) :
               (<Text style={{ ...styles.optionName, paddingLeft: 5 }}>Feed</Text>)}
-          </TouchableOpacity>
+          </TouchableOpacity> */}
         </View>
         <View style={{ flexDirection: 'column', gap: 25 }}>
           <TouchableOpacity onPress={() => setMenuOpen(true)} >
-            <Ionicons name="search-outline" size={25} color={textColor}  />
+            <Ionicons name="search-outline" size={25} color={textColor} />
           </TouchableOpacity>
-          <TouchableOpacity onPress={() => setMenuOpen(true)} >
+          {/* <TouchableOpacity onPress={() => setMenuOpen(true)} >
             <Ionicons name="person-circle-outline" size={25} color={textColor}  />
           </TouchableOpacity>
           <TouchableOpacity onPress={() => setMenuOpen(true)} >
             <Ionicons name="settings-outline" size={25} color={textColor}  />
-          </TouchableOpacity>
+          </TouchableOpacity> */}
         </View>
 
         {/* <TouchableOpacity onPress={() => {}}>
@@ -276,18 +274,25 @@ export default function Player() {
         </Animated.View>
         <MixtapeArt
           artUri={require('../../assets/images/art.jpg')}
-          style={{ marginBottom: 200, zIndex: 10, position: 'absolute' }}
+          style={{ marginBottom: 340, zIndex: 10, position: 'absolute' }}
+        />
+        <SpinningReels
+          style={{zIndex: 201 }}
+          isPlaying={player.playing}
+          reelSize={60}
+          leftPosition={{ top: 180, left: 94 }}
+          rightPosition={{ top: 180, right: 94 }}
         />
         <SongProgressBar
-  progress={player.currentTime / player.duration } // 60% through the song
-  onSeek={(position) => {
-    player.seekTo(position * player.duration);
-  }}
-  trackColor="rgb(20,20,20,.5)"
-  progressColor="#fff"
-  thumbColor="#fff"
-  style={{zIndex: 100, width: '70%', position: 'absolute', marginBottom: 210}}
-/>
+          progress={player.currentTime / player.duration} // 60% through the song
+          onSeek={(position) => {
+            player.seekTo(position * player.duration);
+          }}
+          trackColor="rgb(255,255,255,.5)"
+          progressColor="#fff"
+          thumbColor="#fff"
+          style={{ zIndex: 100, width: '85%', position: 'absolute', marginBottom: 210 }}
+        />
         <Visualizer style={{ marginBottom: -100, zIndex: 3 }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} corners={true} />
         {/* <Visualizer style={{ marginBottom: 101, zIndex: 30, position: 'absolute' }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} corners={false} /> */}
 
@@ -299,17 +304,17 @@ export default function Player() {
               <Record height={35} color={recorderColor} ></Record>
             </TouchableOpacity>
             <TouchableOpacity>
-              <Ionicons name="play-skip-back-circle" size={42} color={getLuminance(accentColor) > 200 ? 'rgba(20,20,20,.75)' : 'rgba(255,255,255,.75)'} />
+              <Ionicons name="play-skip-back" size={36} color={getLuminance(accentColor) > 100 ? 'rgba(20,20,20,.75)' : 'rgba(255,255,255,.75)'} />
             </TouchableOpacity>
             <TouchableOpacity onPress={() => setPlaying(!playing)}>
-              {playing ? (<Ionicons name="pause-circle" size={75} color={getLuminance(accentColor) > 200 ? 'rgba(20,20,20,.95)' : 'rgba(255,255,255,.95)'} />) :
-                (<Ionicons name="play-circle" size={75} color={getLuminance(accentColor) > 200 ? 'rgba(20,20,20,.95)' : 'rgba(255,255,255,.95)'} />)}
+              {playing ? (<Ionicons name="pause-circle" size={75} color={getLuminance(accentColor) > 100 ? 'rgba(20,20,20,.95)' : 'rgba(255,255,255,.95)'} />) :
+                (<Ionicons name="play-circle" size={75} color={getLuminance(accentColor) > 100 ? 'rgba(20,20,20,.95)' : 'rgba(255,255,255,.95)'} />)}
             </TouchableOpacity>
             <TouchableOpacity onPress={getRandomClipUrl}>
-              <Ionicons name="play-skip-forward-circle" size={42} color={getLuminance(accentColor) > 200 ? 'rgba(20,20,20,.75)' : 'rgba(255,255,255,.75)'} />
+              <Ionicons name="play-skip-forward" size={36} color={getLuminance(accentColor) > 100 ? 'rgba(20,20,20,.75)' : 'rgba(255,255,255,.75)'} />
             </TouchableOpacity>
             <TouchableOpacity>
-              <Ionicons name="add-circle" size={42} color={getLuminance(accentColor) > 200 ? 'rgba(20,20,20,.75)' : 'rgba(255,255,255,.75)'} />
+              <Ionicons name="add" size={36} color={getLuminance(accentColor) > 100 ? 'rgba(20,20,20,.75)' : 'rgba(255,255,255,.75)'} />
             </TouchableOpacity>
           </Animated.View>
         </View>
@@ -351,7 +356,7 @@ const styles = StyleSheet.create({
   topSection: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    width: '75%',
+    width: '85%',
     // height: '20%',
     marginBottom: 30,
   },
@@ -379,7 +384,7 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
   },
   artistName: {
-    color: textColor,
+    color: 'rgba(255,255,255,.5)',
     fontSize: 16,
     fontWeight: '400',
     textAlign: 'left',

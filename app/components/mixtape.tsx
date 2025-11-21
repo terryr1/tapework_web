@@ -25,7 +25,7 @@ export default function MixtapeArt(props: Props) {
   const svgHeight = 36.701637;
   
   // Scale factor to fit your screen nicely
-  const scale = (SCREEN_WIDTH * 0.8) / svgWidth;
+  const scale = (SCREEN_WIDTH * 0.9) / svgWidth;
   const canvasWidth = svgWidth * scale;
   const canvasHeight = svgHeight * scale;
 
