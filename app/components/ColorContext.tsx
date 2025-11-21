@@ -1,3 +1,4 @@
+import Color from 'color';
 import React, { createContext, useCallback, useContext, useState } from 'react';
 import ImageColors from 'react-native-image-colors';
 import { getLuminance } from '../constants';
@@ -40,7 +41,8 @@ export const ColorProvider = ({ children }: { children: React.ReactNode }) => {
                 dominantColor = getLuminance(result.background) > getLuminance(result.primary) ? result.background : result.primary;
             }
 
-            const vibrantColor = dominantColor as string; //adjustColorVibrancy(dominantColor as string);
+            const vibrantColor = Color(dominantColor as string).desaturate(0.5).hex();
+            console.log(vibrantColor);
 
             // Update cache
             setColorCache(prev => new Map(prev).set(cacheKey, vibrantColor));

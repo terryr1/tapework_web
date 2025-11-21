@@ -1,13 +1,12 @@
-import { Dimensions, StyleProp, ViewStyle } from 'react-native';
-
 import { Canvas, Group, Path, Rect, Skia } from "@shopify/react-native-skia";
 import { useEffect } from 'react';
+import { Dimensions, StyleProp, ViewStyle } from 'react-native';
 import {
     Easing,
     useDerivedValue, useSharedValue,
     withTiming
 } from "react-native-reanimated";
-import { getLuminance, primaryColor } from '../constants';
+import { primaryColor } from '../constants';
 import { useAccentColor } from './ColorContext';
 
 
@@ -307,9 +306,9 @@ export default function Visualizer(props: Props) {
 
             <Path
                 path={wavePath}
-                strokeWidth={getLuminance(accentColor) > 150 ? 1 : 1}
+                strokeWidth={1}
                 style={'stroke'}
-                color={getLuminance(accentColor) > 150 ? accentColor : accentColor} //'#e4501e'
+                color={accentColor} //'#e4501e'
             />
             {/* <Path
                 path={wavePath2}

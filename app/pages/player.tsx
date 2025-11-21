@@ -137,7 +137,7 @@ export default function Player() {
     width: 300,
     alignItems: 'flex-start',
     transform: [{ translateX: nextPageAnimationValue.value }],
-    marginBottom: 65,
+    marginBottom: 70,
     zIndex: 20,
     // borderLeftWidth: 5,
     borderColor: 'white',
@@ -250,25 +250,17 @@ export default function Player() {
               (<Text style={{ ...styles.optionName, paddingLeft: 5 }}>Feed</Text>)}
           </TouchableOpacity>
         </View>
-        {menuOpen ?
-          (<View style={{ flexDirection: 'column', gap: 25 }}>
-            <TouchableOpacity onPress={() => setMenuOpen(false)} >
-              <Ionicons name="chevron-up-outline" size={25} color={textColor} />
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => setMenuOpen(true)} >
-              <Ionicons name="person-circle-outline" size={25} color={textColor} />
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => setMenuOpen(true)} >
-              <Ionicons name="search-outline" size={25} color={textColor} />
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => setMenuOpen(true)} >
-              <Ionicons name="settings-outline" size={25} color={textColor} />
-            </TouchableOpacity>
-          </View>) :
-          (
-            <TouchableOpacity onPress={() => setMenuOpen(true)} >
-              <Ionicons name="chevron-down-outline" size={25} color={textColor} />
-            </TouchableOpacity>)}
+        <View style={{ flexDirection: 'column', gap: 25 }}>
+          <TouchableOpacity onPress={() => setMenuOpen(true)} >
+            <Ionicons name="search-outline" size={25} color={textColor}  />
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => setMenuOpen(true)} >
+            <Ionicons name="person-circle-outline" size={25} color={textColor}  />
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => setMenuOpen(true)} >
+            <Ionicons name="settings-outline" size={25} color={textColor}  />
+          </TouchableOpacity>
+        </View>
 
         {/* <TouchableOpacity onPress={() => {}}>
         <Ionicons name="search-outline" size={30} color={textColor} />
@@ -283,7 +275,7 @@ export default function Player() {
         </Animated.View>
         <MixtapeArt
           artUri={require('../../assets/images/art.jpg')}
-          style={{ marginBottom: 240, zIndex: 10, position: 'absolute' }}
+          style={{ marginBottom: 200, zIndex: 10, position: 'absolute' }}
         />
 
         <Visualizer style={{ marginBottom: -100, zIndex: 3 }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} corners={true} />
@@ -297,17 +289,17 @@ export default function Player() {
               <Record height={35} color={recorderColor} ></Record>
             </TouchableOpacity>
             <TouchableOpacity>
-              <Ionicons name="play-back-outline" size={35} color={getLuminance(accentColor) > 150 ? 'black' : 'white'} />
+              <Ionicons name="play-skip-back-circle" size={42} color={getLuminance(accentColor) > 200 ? 'rgba(20,20,20,.75)' : 'rgba(255,255,255,.75)'} />
             </TouchableOpacity>
             <TouchableOpacity onPress={() => setPlaying(!playing)}>
-              {playing ? (<Ionicons name="pause-circle" size={75} color={getLuminance(accentColor) > 150 ? 'black' : 'white'} />) : 
-              (<Ionicons name="play-circle" size={75} color={getLuminance(accentColor) > 150 ? 'black' : 'white'} />)}
+              {playing ? (<Ionicons name="pause-circle" size={75} color={getLuminance(accentColor) > 200 ? 'rgba(20,20,20,.95)' : 'rgba(255,255,255,.95)'} />) :
+                (<Ionicons name="play-circle" size={75} color={getLuminance(accentColor) > 200 ? 'rgba(20,20,20,.95)' : 'rgba(255,255,255,.95)'} />)}
             </TouchableOpacity>
             <TouchableOpacity onPress={getRandomClipUrl}>
-              <Ionicons name="play-forward-outline" size={35} color={getLuminance(accentColor) > 150 ? 'black' : 'white'} />
+              <Ionicons name="play-skip-forward-circle" size={42} color={getLuminance(accentColor) > 200 ? 'rgba(20,20,20,.75)' : 'rgba(255,255,255,.75)'} />
             </TouchableOpacity>
             <TouchableOpacity>
-              <Ionicons name="add-circle" size={35} color={getLuminance(accentColor) > 150 ? 'black' : 'white'} />
+              <Ionicons name="add-circle" size={42} color={getLuminance(accentColor) > 200 ? 'rgba(20,20,20,.75)' : 'rgba(255,255,255,.75)'} />
             </TouchableOpacity>
           </Animated.View>
         </View>
@@ -358,7 +350,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     // paddingBottom: 40, // Bottom spacing for safe area
     width: '100%',
-    height: '30%',
+    height: '25%',
   },
   cassette: {
     width: '50%',
@@ -394,9 +386,9 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     textAlign: 'center',
     maxWidth: '90%', // keep it from overflowing horizontally
-    backgroundColor: 'rgba(20,20,20,1)',
-    borderRadius: 5,
-    padding: 5
+    // backgroundColor: 'rgba(20,20,20,1)',
+    // borderRadius: 5,
+    // padding: 5
   },
   controls: {
     flexDirection: 'row',
