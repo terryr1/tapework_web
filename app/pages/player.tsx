@@ -18,6 +18,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from 'react-native-worklets';
 import { useAccentColor } from '../components/ColorContext';
+import DotGrid from '../components/dotGrid';
 import MixtapeArt from '../components/mixtape';
 import SongProgressBar from '../components/progressBar';
 import SpinningReels from '../components/reel';
@@ -110,6 +111,13 @@ export default function Player() {
   const router = useRouter();
   const { accentColor, updateAccentColor } = useAccentColor();
   const [controlColor, setControlColor] = useState(primaryColor);
+  const [curIndex, setCurIndex] = useState(0);
+
+  const arturi1=require('../../assets/images/art.jpg');
+  const arturi2=require('../../assets/images/art2.jpg');
+  const arturi3=require('../../assets/images/art3.jpg');
+
+  const mixtapeArt = [arturi1, arturi2, arturi3, require('../../assets/images/art4.jpg'), require('../../assets/images/art5.jpg')];
 
   const auth = getAuth();
   const user = auth.currentUser;
@@ -205,8 +213,13 @@ export default function Player() {
     setClip(responseData.clipData);
     console.log(responseData.streamUrl);
     player.replace(responseData.streamUrl);
-    updateAccentColor(require('../../assets/images/art.jpg'));
+    setCurIndex(curIndex + 1);
   }
+
+  useEffect(() => {
+    console.log(mixtapeArt[curIndex % mixtapeArt.length]);
+    updateAccentColor(mixtapeArt[curIndex % mixtapeArt.length]);
+  }, [curIndex])
 
   //test api call
   useEffect(() => {
@@ -234,7 +247,7 @@ export default function Player() {
 
   return (
     <View style={styles.container}>
-      {/* <DotGrid colors={[addAlpha(accentColor, .5), "rgba(25,25,25,0)"]} rows={35} /> */}
+      <DotGrid colors={[addAlpha(accentColor, .5), "rgba(25,25,25,0)"]} rows={35} />
       <Animated.View style={animatedStyleOptions}>
         <View style={styles.options}>
           <TouchableOpacity onPress={() => setSelectedFeed('discover')}>
@@ -275,17 +288,17 @@ export default function Player() {
         </Animated.View>
         <MixtapeArt
         widthPercentage={.65}
-          artUri={require('../../assets/images/art3.jpg')}
+          artUri={mixtapeArt[(curIndex + 2) % mixtapeArt.length]}
           style={{ marginBottom: 375, zIndex: 8, position: 'absolute' }}
         />
         <MixtapeArt
         widthPercentage={.75}
-          artUri={require('../../assets/images/art2.jpg')}
+          artUri={mixtapeArt[(curIndex + 1) % mixtapeArt.length]}
           style={{ marginBottom: 310, zIndex: 9, position: 'absolute' }}
         />
         <MixtapeArt
         widthPercentage={.85}
-          artUri={require('../../assets/images/art.jpg')}
+          artUri={mixtapeArt[curIndex % mixtapeArt.length]}
           style={{ marginBottom: 230, zIndex: 10, position: 'absolute' }}
         />
          {/* <MixtapeArt
@@ -310,9 +323,9 @@ export default function Player() {
           onSeek={(position) => {
             player.seekTo(position * player.duration);
           }}
-          trackColor="rgb(255,255,255,.5)"
-          progressColor="#fff"
-          thumbColor="#fff"
+          trackColor="rgb(40,40,40)"
+          progressColor={accentColor}
+          thumbColor={accentColor}
           duration={player.duration}
           currentTime={player.currentTime}
           style={{ zIndex: 100, width: '80%', position: 'absolute', marginBottom: 250 }}
