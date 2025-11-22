@@ -41,7 +41,7 @@ export const ColorProvider = ({ children }: { children: React.ReactNode }) => {
                 dominantColor = getLuminance(result.background) > getLuminance(result.primary) ? result.background : result.primary;
             }
 
-            const vibrantColor = Color(dominantColor as string).desaturate(.5).hex();
+            const vibrantColor = Color(dominantColor as string).desaturate(.2).hex();
             console.log(vibrantColor);
 
             // Update cache

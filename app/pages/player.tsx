@@ -17,7 +17,6 @@ import Animated, {
   withTiming
 } from "react-native-reanimated";
 import { scheduleOnRN } from 'react-native-worklets';
-import Record from '../../assets/svg/record.svg';
 import { useAccentColor } from '../components/ColorContext';
 import MixtapeArt from '../components/mixtape';
 import SongProgressBar from '../components/progressBar';
@@ -130,17 +129,19 @@ export default function Player() {
   const animatedStyleOptions = useAnimatedStyle(() => ({
     ...styles.topSection,
     transform: [{ translateX: nextPageAnimationValue.value }],
-    marginTop: 100,
+    marginTop: 0,
+    paddingTop: 85,
+    zIndex: 20,
+    // backgroundColor: 'rgb(30,30,30)'
   }));
 
   const animatedStyleSong = useAnimatedStyle(() => ({
-    width: 350,
-    alignItems: 'flex-start',
-    marginBottom: -15,
+    width: '80%',
+    alignItems: 'center',
     zIndex: 20,
-    // borderLeftWidth: 5,
+    marginBottom: 180,
     borderColor: 'white',
-    padding: 10
+    padding: 10,
   }));
 
   //we can refactor the audio player stuff to be in its own class 
@@ -249,7 +250,7 @@ export default function Player() {
               (<Text style={{ ...styles.optionName, paddingLeft: 5 }}>Feed</Text>)}
           </TouchableOpacity> */}
         </View>
-        <View style={{ flexDirection: 'column', gap: 25 }}>
+        <View style={{ flexDirection: 'column', gap: 25, marginRight: '10%' }}>
           <TouchableOpacity onPress={() => setMenuOpen(true)} >
             <Ionicons name="search-outline" size={25} color={textColor} />
           </TouchableOpacity>
@@ -269,19 +270,40 @@ export default function Player() {
         <Animated.View style={animatedStyleSong}>
           <TouchableOpacity onPress={() => navigateToNewPage('artist', { artistId: clip.artistId })}>
             <BoldText style={styles.songName} numberOfLines={1}>{clip.title}</BoldText>
-            <Text style={styles.artistName}>{clip.artistName}</Text>
           </TouchableOpacity>
+          <Text style={styles.artistName} numberOfLines={1}>{clip.artistName}</Text>
         </Animated.View>
         <MixtapeArt
-          artUri={require('../../assets/images/art.jpg')}
-          style={{ marginBottom: 340, zIndex: 10, position: 'absolute' }}
+        widthPercentage={.65}
+          artUri={require('../../assets/images/art3.jpg')}
+          style={{ marginBottom: 375, zIndex: 8, position: 'absolute' }}
         />
+        <MixtapeArt
+        widthPercentage={.75}
+          artUri={require('../../assets/images/art2.jpg')}
+          style={{ marginBottom: 310, zIndex: 9, position: 'absolute' }}
+        />
+        <MixtapeArt
+        widthPercentage={.85}
+          artUri={require('../../assets/images/art.jpg')}
+          style={{ marginBottom: 230, zIndex: 10, position: 'absolute' }}
+        />
+         {/* <MixtapeArt
+        widthPercentage={.5}
+          artUri={require('../../assets/images/art4.jpg')}
+          style={{ marginBottom: 440, zIndex: 7, position: 'absolute' }}
+        /> */}
+        {/* <MixtapeArt
+        widthPercentage={.75}
+          artUri={require('../../assets/images/art5.jpg')}
+          style={{ marginBottom: 185, zIndex: 9, position: 'absolute' }}
+        /> */}
         <SpinningReels
-          style={{zIndex: 201 }}
+          style={{zIndex: 201, position: 'absolute' }}
           isPlaying={player.playing}
           reelSize={60}
-          leftPosition={{ top: 180, left: 94 }}
-          rightPosition={{ top: 180, right: 94 }}
+          leftPosition={{ top: 220, left: 94 }}
+          rightPosition={{ top: 220, right: 94 }}
         />
         <SongProgressBar
           progress={player.currentTime / player.duration} // 60% through the song
@@ -291,7 +313,9 @@ export default function Player() {
           trackColor="rgb(255,255,255,.5)"
           progressColor="#fff"
           thumbColor="#fff"
-          style={{ zIndex: 100, width: '85%', position: 'absolute', marginBottom: 210 }}
+          duration={player.duration}
+          currentTime={player.currentTime}
+          style={{ zIndex: 100, width: '80%', position: 'absolute', marginBottom: 250 }}
         />
         <Visualizer style={{ marginBottom: -100, zIndex: 3 }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} corners={true} />
         {/* <Visualizer style={{ marginBottom: 101, zIndex: 30, position: 'absolute' }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} corners={false} /> */}
@@ -301,20 +325,20 @@ export default function Player() {
           {/* style={{height: '100%', marginTop: 130}}/> */}
           <Animated.View style={styles.controls}>
             <TouchableOpacity onPress={() => navigateToNewPage('recorder', {})}>
-              <Record height={35} color={recorderColor} ></Record>
+            <Ionicons name="ellipse" size={42} color={recorderColor} />
             </TouchableOpacity>
             <TouchableOpacity>
-              <Ionicons name="play-skip-back" size={36} color={getLuminance(accentColor) > 100 ? 'rgba(20,20,20,.75)' : 'rgba(255,255,255,.75)'} />
+              <Ionicons name="play-skip-back-circle" size={42} color={getLuminance(accentColor) > 150 ? 'rgba(20,20,20,.75)' : 'rgba(255,255,255,.75)'} />
             </TouchableOpacity>
             <TouchableOpacity onPress={() => setPlaying(!playing)}>
-              {playing ? (<Ionicons name="pause-circle" size={75} color={getLuminance(accentColor) > 100 ? 'rgba(20,20,20,.95)' : 'rgba(255,255,255,.95)'} />) :
-                (<Ionicons name="play-circle" size={75} color={getLuminance(accentColor) > 100 ? 'rgba(20,20,20,.95)' : 'rgba(255,255,255,.95)'} />)}
+              {playing ? (<Ionicons name="pause-circle" size={75} color={getLuminance(accentColor) > 150 ? 'rgba(20,20,20,.95)' : 'rgba(255,255,255,.95)'} />) :
+                (<Ionicons name="play-circle" size={75} color={getLuminance(accentColor) > 150 ? 'rgba(20,20,20,.95)' : 'rgba(255,255,255,.95)'} />)}
             </TouchableOpacity>
             <TouchableOpacity onPress={getRandomClipUrl}>
-              <Ionicons name="play-skip-forward" size={36} color={getLuminance(accentColor) > 100 ? 'rgba(20,20,20,.75)' : 'rgba(255,255,255,.75)'} />
+              <Ionicons name="play-skip-forward-circle" size={42} color={getLuminance(accentColor) > 150 ? 'rgba(20,20,20,.75)' : 'rgba(255,255,255,.75)'} />
             </TouchableOpacity>
             <TouchableOpacity>
-              <Ionicons name="add" size={36} color={getLuminance(accentColor) > 100 ? 'rgba(20,20,20,.75)' : 'rgba(255,255,255,.75)'} />
+              <Ionicons name="add-circle" size={42} color={getLuminance(accentColor) > 150 ? 'rgba(20,20,20,.75)' : 'rgba(255,255,255,.75)'} />
             </TouchableOpacity>
           </Animated.View>
         </View>
@@ -352,13 +376,15 @@ const styles = StyleSheet.create({
     flex: 1, // This ensures the View takes up the entire screen
     alignItems: 'flex-start', // Centers content horizontally
     gap: 10,
+    marginLeft: '10%'
   },
   topSection: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    width: '85%',
+    width: '100%',
     // height: '20%',
     marginBottom: 30,
+    // backgroundColor: 'rgb(40,40,40)'
   },
   bottomSection: {
     alignItems: 'center',
@@ -376,7 +402,7 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '500',
     marginBottom: 12,
-    textAlign: 'left',
+    textAlign: 'center',
     maxWidth: '90%', // keep it from overflowing horizontally
     backgroundColor: 'rgba(20,20,20,.5)',
     borderRadius: 5,
@@ -384,11 +410,10 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
   },
   artistName: {
-    color: 'rgba(255,255,255,.5)',
+    color: 'rgba(255,255,255,.8)',
     fontSize: 16,
     fontWeight: '400',
-    textAlign: 'left',
-    alignSelf: 'flex-start', // keep it from overflowing horizontally
+    textAlign: 'center',
     zIndex: 5,
     backgroundColor: 'rgba(20,20,20,.5)',
     borderRadius: 5,

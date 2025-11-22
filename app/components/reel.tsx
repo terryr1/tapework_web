@@ -71,7 +71,7 @@ const Reel: React.FC<ReelProps> = ({ size = 70, isPlaying, speed = 'left' }) => 
                 fontSize="8"
                 fill="white"
                 fontWeight="700"
-                fontFamily="Courier New, monospace"
+                fontFamily="Quicksand_600SemiBold"
                 textAnchor="middle"
                 alignmentBaseline="middle"
                 rotation={angle}
