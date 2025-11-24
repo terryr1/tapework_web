@@ -25,6 +25,7 @@ import SpinningReels from '../components/reel';
 import { BoldText, Text } from '../components/text';
 import Visualizer from '../components/visualizer';
 import { getLuminance, primaryColor, textColor } from '../constants';
+// /Users/terryroy/Documents/tapework/tapework_web/assets/svg/vizualizer_left_tape.svg
 
 export interface RecorderProps {
   updateRecording: Function
@@ -147,7 +148,7 @@ export default function Player() {
     width: '80%',
     alignItems: 'center',
     zIndex: 20,
-    marginBottom: 250,
+    marginBottom: 285,
     borderColor: 'white',
     padding: 10,
   }));
@@ -179,7 +180,7 @@ export default function Player() {
         return arr.reduce((a, b) => a + b, 0) / arr.length;
       }
 
-      setVisualizerHeights([0, 0, Math.min(5 * scale * avg(bass), 50), Math.min(5 * scale * avg(mid), 50), Math.min(15 * scale * avg(treble), 50), 0, 0]);
+      setVisualizerHeights([0, 0, Math.min(5 * scale * avg(bass), 20), Math.min(5 * scale * avg(mid), 20), Math.min(15 * scale * avg(treble), 20), 0, 0]);
     }
   });
 
@@ -290,36 +291,38 @@ export default function Player() {
         widthPercentage={.65}
         grayscale={false}
           artUri={mixtapeArt[(curIndex + 2) % mixtapeArt.length]}
-          style={{ marginBottom: 350, zIndex: 8, position: 'absolute' }}
+          style={{ marginBottom: 155, zIndex: 8, position: 'absolute' }}
         />
         <MixtapeArt
         widthPercentage={.75}
         grayscale={false}
           artUri={mixtapeArt[(curIndex + 1) % mixtapeArt.length]}
-          style={{ marginBottom: 280, zIndex: 9, position: 'absolute' }}
+          style={{ marginBottom: 305, zIndex: 9, position: 'absolute' }}
         />
         <MixtapeArt
         widthPercentage={.85}
         grayscale={false}
           artUri={mixtapeArt[curIndex % mixtapeArt.length]}
-          style={{ marginBottom: 200, zIndex: 10, position: 'absolute' }}
+          style={{ marginBottom: 235, zIndex: 10, position: 'absolute' }}
         />
-         {/* <MixtapeArt
-        widthPercentage={.5}
-          artUri={require('../../assets/images/art4.jpg')}
-          style={{ marginBottom: 440, zIndex: 7, position: 'absolute' }}
-        /> */}
-        {/* <MixtapeArt
+         <MixtapeArt
+        widthPercentage={.65}
+        grayscale={false}
+          artUri={mixtapeArt[(curIndex + 3) % mixtapeArt.length]}
+          style={{ marginBottom: 365, zIndex: 7, position: 'absolute' }}
+        />
+        <MixtapeArt
         widthPercentage={.75}
-          artUri={require('../../assets/images/art5.jpg')}
-          style={{ marginBottom: 185, zIndex: 9, position: 'absolute' }}
-        /> */}
+        grayscale={false}
+          artUri={mixtapeArt[(curIndex + 4) % mixtapeArt.length]}
+          style={{ marginBottom: 190, zIndex: 9, position: 'absolute' }}
+        />
         <SpinningReels
           style={{zIndex: 201, position: 'absolute' }}
           isPlaying={player.playing}
           reelSize={60}
-          leftPosition={{ top: 250, left: 94 }}
-          rightPosition={{ top: 250, right: 94 }}
+          leftPosition={{ top: 215, left: 94 }}
+          rightPosition={{ top: 215, right: 94 }}
         />
         <SongProgressBar
           progress={player.currentTime / player.duration} // 60% through the song
@@ -333,7 +336,12 @@ export default function Player() {
           currentTime={player.currentTime}
           style={{ zIndex: 100, width: '85%', position: 'absolute', marginBottom: 150 }}
         />
-        <Visualizer style={{ marginBottom: 130, zIndex: 30, position: 'absolute' }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} corners={true} />
+        <Visualizer style={{ marginBottom: 600, zIndex: 30, position: 'absolute', width: '80%' }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} corners={true} />
+        {/* <Visualizer style={{ marginBottom: 120, zIndex: 30, position: 'absolute', width: '80%' }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} corners={true} /> */}
+
+        {/* <LeftTape style={{ marginBottom: 253, right: 250, zIndex: 30, position: 'absolute' }} width={100}></LeftTape>
+        <RightTape style={{ marginBottom: 253, left: 250, position: 'absolute' }} width={100}></RightTape> */}
+
         {/* <Visualizer style={{ marginBottom: 101, zIndex: 30, position: 'absolute' }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} corners={false} /> */}
 
         <View style={{ ...styles.bottomSection, backgroundColor: 'black' }}>

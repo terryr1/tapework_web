@@ -85,7 +85,9 @@ export default function MixtapeArt(props: Props) {
       <Canvas style={{ width: canvasWidth, height: canvasHeight, backgroundColor: 'transparent' }}>
         {/* Shadow drawn on the path (path has been translated by PADDING already) */}
         <Group>
-          <Shadow dx={0} dy={-20} blur={20} color={'black'} />
+        <Shadow dx={0} dy={10} blur={5} color={'black'} />
+
+          <Shadow dx={0} dy={-10} blur={5} color={'black'} />
           <Path path={path} color="white" style="fill" />
         </Group>
 
