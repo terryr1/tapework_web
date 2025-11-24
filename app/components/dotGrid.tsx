@@ -20,7 +20,7 @@ import { Dimensions, StyleProp, StyleSheet, View, ViewStyle } from "react-native
   const DotGrid = (props: Props) => {
     const rows = props.rows;
     const cols = 45;
-    const dotSize = 3;
+    const dotSize = 6;
     const spacing = 12;
   
     const gridWidth = cols * spacing;

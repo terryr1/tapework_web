@@ -8,7 +8,7 @@ import 'react-native-reanimated';
 
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
-import { ColorProvider } from './components/ColorContext';
+import { ColorProvider, useAccentColor } from './components/ColorContext';
 import { getLuminance, primaryColor } from './constants';
 
 export const unstable_settings = {
@@ -17,6 +17,7 @@ export const unstable_settings = {
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
+  const { accentColor } = useAccentColor();
 
   let [fontsLoaded] = useFonts({
     Quicksand_600SemiBold,

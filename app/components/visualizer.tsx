@@ -1,4 +1,4 @@
-import { Canvas, Group, Path, Rect, Skia } from "@shopify/react-native-skia";
+import { Canvas, Path, Skia } from "@shopify/react-native-skia";
 import { useEffect } from 'react';
 import { Dimensions, StyleProp, ViewStyle } from 'react-native';
 import {
@@ -6,7 +6,6 @@ import {
     useDerivedValue, useSharedValue,
     withTiming
 } from "react-native-reanimated";
-import { primaryColor } from '../constants';
 import { useAccentColor } from './ColorContext';
 
 
@@ -295,20 +294,20 @@ export default function Visualizer(props: Props) {
         <Canvas style={[{ width: width, height }, props.style]}>
 
             {/* TOP REGION CLIPPED */}
-            <Group clip={topArea}>
+            {/* <Group clip={topArea}>
                 <Rect x={0} y={0} width={width} height={height} color={primaryColor} />
-            </Group>
+            </Group> */}
 
             {/* BOTTOM BACKGROUND CLIPPED */}
-            <Group clip={bottomArea}>
-                <Rect x={0} y={0} width={width} height={height} color={accentColor} />
-            </Group>
+            {/* <Group clip={bottomArea}>
+                <Rect x={0} y={0} width={width} height={height} color={'black'} />
+            </Group> */}
 
             <Path
                 path={wavePath}
                 strokeWidth={7}
                 style={'stroke'}
-                color={'rgb(40,40,40)'} //'#e4501e'
+                color={'rgba(255,255,255,.95)'} //'#e4501e'
             />
             {/* <Path
                 path={wavePath2}

@@ -147,7 +147,7 @@ export default function Player() {
     width: '80%',
     alignItems: 'center',
     zIndex: 20,
-    marginBottom: 180,
+    marginBottom: 250,
     borderColor: 'white',
     padding: 10,
   }));
@@ -247,7 +247,7 @@ export default function Player() {
 
   return (
     <View style={styles.container}>
-      <DotGrid colors={[addAlpha(accentColor, .5), "rgba(25,25,25,0)"]} rows={35} />
+      <DotGrid colors={[addAlpha(accentColor, .5), "rgba(25,25,25,0)"]} rows={45} />
       <Animated.View style={animatedStyleOptions}>
         <View style={styles.options}>
           <TouchableOpacity onPress={() => setSelectedFeed('discover')}>
@@ -288,18 +288,21 @@ export default function Player() {
         </Animated.View>
         <MixtapeArt
         widthPercentage={.65}
+        grayscale={false}
           artUri={mixtapeArt[(curIndex + 2) % mixtapeArt.length]}
-          style={{ marginBottom: 375, zIndex: 8, position: 'absolute' }}
+          style={{ marginBottom: 350, zIndex: 8, position: 'absolute' }}
         />
         <MixtapeArt
         widthPercentage={.75}
+        grayscale={false}
           artUri={mixtapeArt[(curIndex + 1) % mixtapeArt.length]}
-          style={{ marginBottom: 310, zIndex: 9, position: 'absolute' }}
+          style={{ marginBottom: 280, zIndex: 9, position: 'absolute' }}
         />
         <MixtapeArt
         widthPercentage={.85}
+        grayscale={false}
           artUri={mixtapeArt[curIndex % mixtapeArt.length]}
-          style={{ marginBottom: 230, zIndex: 10, position: 'absolute' }}
+          style={{ marginBottom: 200, zIndex: 10, position: 'absolute' }}
         />
          {/* <MixtapeArt
         widthPercentage={.5}
@@ -315,25 +318,25 @@ export default function Player() {
           style={{zIndex: 201, position: 'absolute' }}
           isPlaying={player.playing}
           reelSize={60}
-          leftPosition={{ top: 220, left: 94 }}
-          rightPosition={{ top: 220, right: 94 }}
+          leftPosition={{ top: 250, left: 94 }}
+          rightPosition={{ top: 250, right: 94 }}
         />
         <SongProgressBar
           progress={player.currentTime / player.duration} // 60% through the song
           onSeek={(position) => {
             player.seekTo(position * player.duration);
           }}
-          trackColor="rgb(40,40,40)"
-          progressColor={accentColor}
-          thumbColor={accentColor}
-          duration={player.duration}
+          trackColor={getLuminance(accentColor) > 200 ? 'rgba(40,40,40,.75)' : 'rgba(40,40,40,.75)'}
+          progressColor={'white'}
+          thumbColor={'white'}
+          duration={player.duration > 0 ? player.duration : 0}
           currentTime={player.currentTime}
-          style={{ zIndex: 100, width: '80%', position: 'absolute', marginBottom: 250 }}
+          style={{ zIndex: 100, width: '85%', position: 'absolute', marginBottom: 150 }}
         />
-        <Visualizer style={{ marginBottom: -100, zIndex: 3 }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} corners={true} />
+        <Visualizer style={{ marginBottom: 130, zIndex: 30, position: 'absolute' }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} corners={true} />
         {/* <Visualizer style={{ marginBottom: 101, zIndex: 30, position: 'absolute' }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} corners={false} /> */}
 
-        <View style={{ ...styles.bottomSection, backgroundColor: accentColor }}>
+        <View style={{ ...styles.bottomSection, backgroundColor: 'black' }}>
           {/* <DotGrid colors={["rgba(225, 225, 225, 0)", "rgb(225, 225, 225)"]} rows={20}  */}
           {/* style={{height: '100%', marginTop: 130}}/> */}
           <Animated.View style={styles.controls}>
@@ -341,17 +344,17 @@ export default function Player() {
             <Ionicons name="ellipse" size={42} color={recorderColor} />
             </TouchableOpacity>
             <TouchableOpacity>
-              <Ionicons name="play-skip-back-circle" size={42} color={getLuminance(accentColor) > 150 ? 'rgba(20,20,20,.75)' : 'rgba(255,255,255,.75)'} />
+              <Ionicons name="play-skip-back-circle" size={42} color={getLuminance(accentColor) > 400 ? 'rgba(20,20,20,.75)' : 'rgba(255,255,255,.75)'} />
             </TouchableOpacity>
             <TouchableOpacity onPress={() => setPlaying(!playing)}>
-              {playing ? (<Ionicons name="pause-circle" size={75} color={getLuminance(accentColor) > 150 ? 'rgba(20,20,20,.95)' : 'rgba(255,255,255,.95)'} />) :
-                (<Ionicons name="play-circle" size={75} color={getLuminance(accentColor) > 150 ? 'rgba(20,20,20,.95)' : 'rgba(255,255,255,.95)'} />)}
+              {playing ? (<Ionicons name="pause-circle" size={75} color={getLuminance(accentColor) > 400 ? 'rgba(20,20,20,.95)' : 'rgba(255,255,255,1)'} />) :
+                (<Ionicons name="play-circle" size={75} color={getLuminance(accentColor) > 400 ? 'rgba(20,20,20,.95)' : 'rgba(255,255,255,1)'} />)}
             </TouchableOpacity>
             <TouchableOpacity onPress={getRandomClipUrl}>
-              <Ionicons name="play-skip-forward-circle" size={42} color={getLuminance(accentColor) > 150 ? 'rgba(20,20,20,.75)' : 'rgba(255,255,255,.75)'} />
+              <Ionicons name="play-skip-forward-circle" size={42} color={getLuminance(accentColor) > 400 ? 'rgba(20,20,20,.75)' : 'rgba(255,255,255,.75)'} />
             </TouchableOpacity>
             <TouchableOpacity>
-              <Ionicons name="add-circle" size={42} color={getLuminance(accentColor) > 150 ? 'rgba(20,20,20,.75)' : 'rgba(255,255,255,.75)'} />
+              <Ionicons name="add-circle" size={42} color={getLuminance(accentColor) > 400 ? 'rgba(20,20,20,.75)' : 'rgba(255,255,255,.75)'} />
             </TouchableOpacity>
           </Animated.View>
         </View>
@@ -417,7 +420,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     textAlign: 'center',
     maxWidth: '90%', // keep it from overflowing horizontally
-    backgroundColor: 'rgba(20,20,20,.5)',
+    backgroundColor: 'rgba(20,20,20,1)',
     borderRadius: 5,
     paddingHorizontal: 5,
     paddingVertical: 1,
@@ -428,7 +431,7 @@ const styles = StyleSheet.create({
     fontWeight: '400',
     textAlign: 'center',
     zIndex: 5,
-    backgroundColor: 'rgba(20,20,20,.5)',
+    backgroundColor: 'rgba(20,20,20,1)',
     borderRadius: 5,
     paddingHorizontal: 5
   },

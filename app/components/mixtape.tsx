@@ -1,4 +1,4 @@
-import { Canvas, Group, Image, Path, Shadow, Skia, useImage } from '@shopify/react-native-skia';
+import { Canvas, ColorMatrix, Group, Image, Path, Shadow, Skia, useImage } from '@shopify/react-native-skia';
 import React from 'react';
 import { Dimensions, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 
@@ -6,6 +6,7 @@ type Props = {
   artUri: string;
   style?: StyleProp<ViewStyle>;
   widthPercentage: number;
+  grayscale: boolean;
 };
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -84,7 +85,7 @@ export default function MixtapeArt(props: Props) {
       <Canvas style={{ width: canvasWidth, height: canvasHeight, backgroundColor: 'transparent' }}>
         {/* Shadow drawn on the path (path has been translated by PADDING already) */}
         <Group>
-          <Shadow dx={0} dy={-20} blur={10} color="rgb(20, 20, 20)" />
+          <Shadow dx={0} dy={-20} blur={20} color={'black'} />
           <Path path={path} color="white" style="fill" />
         </Group>
 
@@ -97,7 +98,17 @@ export default function MixtapeArt(props: Props) {
             y={drawY}
             width={drawWidth}
             height={drawHeight}
-          />
+          > 
+          {props.grayscale ? (<ColorMatrix
+          matrix={[
+            0.2126, 0.7152, 0.0722, 0, 0,   // Red channel
+            0.2126, 0.7152, 0.0722, 0, 0,   // Green channel
+            0.2126, 0.7152, 0.0722, 0, 0,   // Blue channel
+            0,      0,      0,      1, 0    // Alpha channel
+          ]}
+        />) : <></>}
+          
+          </Image>
         </Group>
       </Canvas>
     </View>
