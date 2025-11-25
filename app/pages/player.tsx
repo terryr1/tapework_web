@@ -108,15 +108,16 @@ export default function Player() {
   const [clip, setClip] = useState({ streamUrl: '', title: '', artistName: '', artistId: '' });
   const [menuOpen, setMenuOpen] = useState(false);
   const [visualizerHeights, setVisualizerHeights] = useState([0, 0, 0, 0, 0, 0, 0]);
+  const [magnitudes, setMagnitudes] = useState<Array<number>>([]);
   const [selectedFeed, setSelectedFeed] = useState('discover');
   const router = useRouter();
   const { accentColor, updateAccentColor } = useAccentColor();
   const [controlColor, setControlColor] = useState(primaryColor);
   const [curIndex, setCurIndex] = useState(0);
 
-  const arturi1=require('../../assets/images/art.jpg');
-  const arturi2=require('../../assets/images/art2.jpg');
-  const arturi3=require('../../assets/images/art3.jpg');
+  const arturi1 = require('../../assets/images/art.jpg');
+  const arturi2 = require('../../assets/images/art2.jpg');
+  const arturi3 = require('../../assets/images/art3.jpg');
 
   const mixtapeArt = [arturi1, arturi2, arturi3, require('../../assets/images/art4.jpg'), require('../../assets/images/art5.jpg')];
 
@@ -146,11 +147,11 @@ export default function Player() {
 
   const animatedStyleSong = useAnimatedStyle(() => ({
     width: '80%',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     zIndex: 20,
-    marginBottom: 285,
+    marginBottom: 60,
     borderColor: 'white',
-    padding: 10,
+    // backgroundColor: 'black'
   }));
 
   //we can refactor the audio player stuff to be in its own class 
@@ -179,6 +180,9 @@ export default function Player() {
       const avg = (arr: Array<number>) => {
         return arr.reduce((a, b) => a + b, 0) / arr.length;
       }
+
+      console.log(magnitudes);
+      setMagnitudes(magnitudes as number[]);
 
       setVisualizerHeights([0, 0, Math.min(5 * scale * avg(bass), 20), Math.min(5 * scale * avg(mid), 20), Math.min(15 * scale * avg(treble), 20), 0, 0]);
     }
@@ -248,12 +252,12 @@ export default function Player() {
 
   return (
     <View style={styles.container}>
-      <DotGrid colors={[addAlpha(accentColor, .5), "rgba(25,25,25,0)"]} rows={45} />
+      <DotGrid colors={[ addAlpha(accentColor, .5), "rgba(25,25,25,0)"]} rows={45} style={{ zIndex: 0 }} />
       <Animated.View style={animatedStyleOptions}>
         <View style={styles.options}>
           <TouchableOpacity onPress={() => setSelectedFeed('discover')}>
-            {selectedFeed == 'discover' ? (<BoldText style={{ ...styles.optionName, padding: 5, borderLeftWidth: 0, borderBottomWidth: 0, borderColor: 'white' }}>Discover</BoldText>) :
-              (<Text style={{ ...styles.optionName, paddingLeft: 5 }}>Discover</Text>)}
+            {selectedFeed == 'discover' ? (<BoldText style={{ ...styles.optionName }}>Discover</BoldText>) :
+              (<Text style={{ ...styles.optionName, marginLeft: 5, borderRadius: 5 }}>Discover</Text>)}
           </TouchableOpacity>
           {/* <TouchableOpacity onPress={() => setSelectedFeed('local')}>
             {selectedFeed == 'local' ? (<BoldText style={styles.optionName}>Local</BoldText>) :
@@ -266,7 +270,7 @@ export default function Player() {
         </View>
         <View style={{ flexDirection: 'column', gap: 25, marginRight: '10%' }}>
           <TouchableOpacity onPress={() => setMenuOpen(true)} >
-            <Ionicons name="search-outline" size={25} color={textColor} />
+            <Ionicons name="search-outline" size={25} color={'white'} style={{padding: 6, borderRadius: 6}} />
           </TouchableOpacity>
           {/* <TouchableOpacity onPress={() => setMenuOpen(true)} >
             <Ionicons name="person-circle-outline" size={25} color={textColor}  />
@@ -287,42 +291,42 @@ export default function Player() {
           </TouchableOpacity>
           <Text style={styles.artistName} numberOfLines={1}>{clip.artistName}</Text>
         </Animated.View>
-        <MixtapeArt
-        widthPercentage={.65}
-        grayscale={false}
+        {/* <MixtapeArt
+          widthPercentage={.65}
+          grayscale={false}
           artUri={mixtapeArt[(curIndex + 2) % mixtapeArt.length]}
           style={{ marginBottom: 155, zIndex: 8, position: 'absolute' }}
-        />
+        /> */}
         <MixtapeArt
-        widthPercentage={.75}
-        grayscale={false}
+          widthPercentage={.75}
+          grayscale={false}
           artUri={mixtapeArt[(curIndex + 1) % mixtapeArt.length]}
-          style={{ marginBottom: 305, zIndex: 9, position: 'absolute' }}
+          style={{ marginBottom: 270, zIndex: 9, position: 'absolute' }}
         />
         <MixtapeArt
-        widthPercentage={.85}
-        grayscale={false}
+          widthPercentage={.85}
+          grayscale={false}
           artUri={mixtapeArt[curIndex % mixtapeArt.length]}
-          style={{ marginBottom: 235, zIndex: 10, position: 'absolute' }}
-        />
-         <MixtapeArt
-        widthPercentage={.65}
-        grayscale={false}
-          artUri={mixtapeArt[(curIndex + 3) % mixtapeArt.length]}
-          style={{ marginBottom: 365, zIndex: 7, position: 'absolute' }}
+          style={{ marginBottom: 210, zIndex: 10, position: 'absolute' }}
         />
         <MixtapeArt
-        widthPercentage={.75}
-        grayscale={false}
+          widthPercentage={.65}
+          grayscale={false}
+          artUri={mixtapeArt[(curIndex + 2) % mixtapeArt.length]}
+          style={{ marginBottom: 330, zIndex: 7, position: 'absolute' }}
+        />
+        {/* <MixtapeArt
+          widthPercentage={.75}
+          grayscale={false}
           artUri={mixtapeArt[(curIndex + 4) % mixtapeArt.length]}
           style={{ marginBottom: 190, zIndex: 9, position: 'absolute' }}
-        />
+        /> */}
         <SpinningReels
-          style={{zIndex: 201, position: 'absolute' }}
+          style={{ zIndex: 201, position: 'absolute' }}
           isPlaying={player.playing}
           reelSize={60}
-          leftPosition={{ top: 215, left: 94 }}
-          rightPosition={{ top: 215, right: 94 }}
+          leftPosition={{ top: 240, left: 94 }}
+          rightPosition={{ top: 240, right: 94 }}
         />
         <SongProgressBar
           progress={player.currentTime / player.duration} // 60% through the song
@@ -330,13 +334,18 @@ export default function Player() {
             player.seekTo(position * player.duration);
           }}
           trackColor={getLuminance(accentColor) > 200 ? 'rgba(40,40,40,.75)' : 'rgba(40,40,40,.75)'}
-          progressColor={'white'}
-          thumbColor={'white'}
+          progressColor={accentColor}
+          thumbColor={accentColor}
           duration={player.duration > 0 ? player.duration : 0}
           currentTime={player.currentTime}
           style={{ zIndex: 100, width: '85%', position: 'absolute', marginBottom: 150 }}
         />
-        <Visualizer style={{ marginBottom: 600, zIndex: 30, position: 'absolute', width: '80%' }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} corners={true} />
+        {/* <EdgeVisualizer magnitudes={magnitudes} scale={3} color={accentColor}  /> */}
+
+        <Ionicons name="ellipse" size={8} color={'white'} style={{ marginBottom: 701, marginLeft: 310, position: 'absolute', zIndex: 100}}/>
+        <Ionicons name="ellipse" size={8} color={'white'} style={{ marginBottom: 701, marginRight: 310, position: 'absolute', zIndex: 100}}/>
+
+        <Visualizer style={{ marginBottom: 640, zIndex: 30, position: 'absolute', width: '80%', }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} corners={true} />
         {/* <Visualizer style={{ marginBottom: 120, zIndex: 30, position: 'absolute', width: '80%' }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} corners={true} /> */}
 
         {/* <LeftTape style={{ marginBottom: 253, right: 250, zIndex: 30, position: 'absolute' }} width={100}></LeftTape>
@@ -344,12 +353,17 @@ export default function Player() {
 
         {/* <Visualizer style={{ marginBottom: 101, zIndex: 30, position: 'absolute' }} heights={visualizerHeights} duration={player.duration} currentTime={player.currentTime} corners={false} /> */}
 
-        <View style={{ ...styles.bottomSection, backgroundColor: 'black' }}>
+        <View style={{ ...styles.bottomSection, backgroundColor: primaryColor }}>
           {/* <DotGrid colors={["rgba(225, 225, 225, 0)", "rgb(225, 225, 225)"]} rows={20}  */}
           {/* style={{height: '100%', marginTop: 130}}/> */}
           <Animated.View style={styles.controls}>
             <TouchableOpacity onPress={() => navigateToNewPage('recorder', {})}>
-            <Ionicons name="ellipse" size={42} color={recorderColor} />
+              <View style={{ width: 42, height: 42, position: 'relative', alignItems: 'center', justifyContent: 'center' }}>
+                {/* Bottom icon */}
+                <Ionicons name="ellipse" size={42} color={accentColor} />
+                {/* Top icon */}
+                <Ionicons name="recording" size={24} color={accentColor} style={{ position: 'absolute'}} />
+              </View>
             </TouchableOpacity>
             <TouchableOpacity>
               <Ionicons name="play-skip-back-circle" size={42} color={getLuminance(accentColor) > 400 ? 'rgba(20,20,20,.75)' : 'rgba(255,255,255,.75)'} />
@@ -400,7 +414,7 @@ const styles = StyleSheet.create({
     flex: 1, // This ensures the View takes up the entire screen
     alignItems: 'flex-start', // Centers content horizontally
     gap: 10,
-    marginLeft: '10%'
+    marginLeft: '10%',
   },
   topSection: {
     flexDirection: 'row',
@@ -425,29 +439,27 @@ const styles = StyleSheet.create({
     color: textColor,
     fontSize: 20,
     fontWeight: '500',
-    marginBottom: 12,
-    textAlign: 'center',
+    textAlign: 'left',
     maxWidth: '90%', // keep it from overflowing horizontally
-    backgroundColor: 'rgba(20,20,20,1)',
+    // backgroundColor: 'yellow',
     borderRadius: 5,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
   },
   artistName: {
     color: 'rgba(255,255,255,.8)',
     fontSize: 16,
     fontWeight: '400',
-    textAlign: 'center',
+    textAlign: 'left',
+    marginTop: 5,
     zIndex: 5,
-    backgroundColor: 'rgba(20,20,20,1)',
-    borderRadius: 5,
-    paddingHorizontal: 5
+    // backgroundColor: 'red',
   },
   optionName: {
-    color: textColor,
+    color: 'white',
     fontSize: 20,
     marginBottom: 20,
     letterSpacing: 0.5,
+    padding: 6,
+    borderRadius: 6,
     textAlign: 'center',
     maxWidth: '90%', // keep it from overflowing horizontally
     // backgroundColor: 'rgba(20,20,20,1)',

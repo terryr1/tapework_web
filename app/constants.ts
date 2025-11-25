@@ -26,7 +26,6 @@ export const getLuminance = (color: string) => {
     return (r * 299 + g * 587 + b * 114) / 1000;
 }
 
-export const primaryColor = "rgb(0,0,0)"; //"#312938";
-
+export const primaryColor = "rgb(10,10,10)";
 //colors rgb(249,220,92), rgb(97, 110, 228), #f3722c, #43aa8b,rgb(238, 233, 206), #e5501e, '#446a6e', #413035, rgb(50, 50, 50)
 export const textColor = getLuminance(primaryColor) > 200 ? 'black' : 'white';
