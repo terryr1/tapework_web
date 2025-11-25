@@ -26,7 +26,7 @@ export default function MixtapeArt(props: Props) {
 
     // Padding around the mixtape so shadow can show.
     // Increase if you want more space for shadow (this is per-side padding).
-    const PADDING = 90;
+    const PADDING = 20;
 
     // Full canvas size
     const canvasWidth = Math.ceil(canvasContentWidth + PADDING * 2);

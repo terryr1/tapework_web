@@ -98,27 +98,27 @@ const Reel: React.FC<ReelProps> = ({ size = 70, isPlaying, speed = 'left' }) => 
 interface SpinningReelsProps {
   isPlaying: boolean;
   reelSize?: number;
-  leftPosition?: { top: number; left: number };
-  rightPosition?: { top: number; right: number };
+  leftStyle: StyleProp<ViewStyle>;
+  rightStyle: StyleProp<ViewStyle>;
   style?: StyleProp<ViewStyle>;
 }
 
 const SpinningReels: React.FC<SpinningReelsProps> = ({
   isPlaying,
   reelSize = 70,
-  leftPosition = { top: 75, left: 65 },
-  rightPosition = { top: 75, right: 65 },
+  leftStyle,
+  rightStyle,
   style
 }) => {
   return (
     <>
       {/* Left reel (faster) */}
-      <View style={[styles.reelAbsolute, leftPosition, style]}>
+      <View style={[styles.reelAbsolute, leftStyle, style]}>
         <Reel size={reelSize} isPlaying={isPlaying} speed="left" />
       </View>
 
       {/* Right reel (slower) */}
-      <View style={[styles.reelAbsolute, rightPosition, style]}>
+      <View style={[styles.reelAbsolute, rightStyle, style]}>
         <Reel size={reelSize} isPlaying={isPlaying} speed="right" />
       </View>
     </>

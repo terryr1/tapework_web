@@ -18,7 +18,6 @@ type Props = {
     currentTime: number,
     duration: number,
     style?: StyleProp<ViewStyle>;
-    corners: boolean;
 };
 
 export default function Visualizer(props: Props) {
@@ -100,40 +99,6 @@ export default function Visualizer(props: Props) {
         return path;
     }, [...crestProgress]);
 
-    const wavePath1 = useDerivedValue(() => {
-        const path = Skia.Path.Make();
-        const midY = height / 2;
-        const yValues = [];
-
-        for (let i = 0; i < totalPoints; i++) {
-            const crestIndex = Math.floor((i % (pointsPerWave * waveCount)) / pointsPerWave);
-            const nextCrestIndex = Math.min(crestIndex + 1, waveCount - 1);
-
-            // Local position in current crest (0 → 1)
-            const t = (i % pointsPerWave) / pointsPerWave;
-
-            // Smooth interpolation of amplitude
-            const amplitude =
-                crestProgress[crestIndex].value * (1 - t) +
-                crestProgress[nextCrestIndex].value * t;
-
-            const y = midY - yBase[i] * amplitude;
-
-            yValues.push(y);
-        }
-
-        //offset here bc its a little off center horizontally
-        for (let i = 0; i < totalPoints; i++) {
-            const x = xPositions[i];
-            const offset = 675;
-            const y = yValues[(i + offset) % totalPoints];
-            if (i === 0) path.moveTo(x, y);
-            else path.lineTo(x, y);
-        }
-
-        return path;
-    }, [...crestProgress]);
-
     const topArea = useDerivedValue(() => {
         const line = wavePath.value;
         if (!line) return Skia.Path.Make();
@@ -188,9 +153,6 @@ export default function Visualizer(props: Props) {
                 strokeJoin="round"
                 // transform={[{ translateX: 2.5 }]}
             />
-
-            
-            {/* left end cap */}
 
         </Canvas>
     );

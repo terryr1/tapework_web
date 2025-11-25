@@ -26,6 +26,58 @@ export const getLuminance = (color: string) => {
     return (r * 299 + g * 587 + b * 114) / 1000;
 }
 
+export const addAlpha = (color: string, alpha: number): string => {
+    // Clamp alpha between 0 and 1
+    alpha = Math.max(0, Math.min(1, alpha));
+
+    // Handle hex format (#RGB or #RRGGBB)
+    if (color.startsWith('#')) {
+        let hex = color.replace('#', '');
+
+        // Convert 3-digit hex to 6-digit
+        if (hex.length === 3) {
+            hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
+        }
+
+        const r = parseInt(hex.substring(0, 2), 16);
+        const g = parseInt(hex.substring(2, 4), 16);
+        const b = parseInt(hex.substring(4, 6), 16);
+
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+
+    // Handle rgb() or rgba() format
+    if (color.startsWith('rgb')) {
+        const match = color.match(/\d+(\.\d+)?/g);
+        if (match && match.length >= 3) {
+            const r = match[0];
+            const g = match[1];
+            const b = match[2];
+            return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+        }
+    }
+
+    // Handle named colors (basic fallback - convert to rgba)
+    // For production, you might want a more comprehensive color name map
+    const namedColors: { [key: string]: string } = {
+        'white': 'rgba(255, 255, 255,',
+        'black': 'rgba(0, 0, 0,',
+        'red': 'rgba(255, 0, 0,',
+        'green': 'rgba(0, 255, 0,',
+        'blue': 'rgba(0, 0, 255,',
+        // Add more as needed
+    };
+
+    const lowerColor = color.toLowerCase();
+    if (namedColors[lowerColor]) {
+        return `${namedColors[lowerColor]} ${alpha})`;
+    }
+
+    // Fallback: return as-is (shouldn't happen with valid colors)
+    console.warn(`Unable to parse color: ${color}`);
+    return color;
+};
+
 export const primaryColor = "rgb(10,10,10)";
 //colors rgb(249,220,92), rgb(97, 110, 228), #f3722c, #43aa8b,rgb(238, 233, 206), #e5501e, '#446a6e', #413035, rgb(50, 50, 50)
 export const textColor = getLuminance(primaryColor) > 200 ? 'black' : 'white';
