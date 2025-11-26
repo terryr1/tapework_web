@@ -35,11 +35,11 @@ export default function Header(props: Props) {
             </View>
 
             {/* this just adds circles to the edges of the visualizer so it looks rounded at the ends of the line, should prob do in the visualizer */}
-            <Ionicons name="ellipse" size={8} color={'white'} style={{ marginTop: 115.5, marginLeft: 310, position: 'absolute', zIndex: 100 }} />
-            <Ionicons name="ellipse" size={8} color={'white'} style={{ marginTop: 115.5, marginRight: 310, position: 'absolute', zIndex: 100 }} />
+            <Ionicons name="ellipse" size={8} color={'white'} style={{ marginTop: 135.5, marginLeft: 310, position: 'absolute', zIndex: 100 }} />
+            <Ionicons name="ellipse" size={8} color={'white'} style={{ marginTop: 135.5, marginRight: 310, position: 'absolute', zIndex: 100 }} />
 
             <Visualizer 
-            style={{ marginTop: 55, zIndex: 30, position: 'absolute', width: '80%', }}
+            style={{ marginTop: 75, zIndex: 30, position: 'absolute', width: '80%', }}
              heights={props.heights}
               duration={props.duration} 
               currentTime={props.currentTime} 
@@ -67,10 +67,10 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between',
         width: '100%',
         // height: '20%',
-        marginBottom: 30,
+        // marginBottom: 30,
         // backgroundColor: 'rgb(40,40,40)'
         marginTop: 0,
-        paddingTop: 60,
+        paddingTop: 80,
         zIndex: 20,
     },
     optionName: {

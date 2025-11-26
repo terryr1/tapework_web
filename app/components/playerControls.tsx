@@ -24,7 +24,7 @@ export default function PlayerControls(props: Props) {
             <TouchableOpacity onPress={() => props.onRecord()}>
                 <View style={styles.recorderButton}>
                     <Ionicons name="ellipse" size={42} color={accentColor} />
-                    <Ionicons name="recording" size={24} color={accentColor} style={{ position: 'absolute' }} />
+                    <Ionicons name="recording" size={24} color={'black'} style={{ position: 'absolute' }} />
                 </View>
             </TouchableOpacity>
             <TouchableOpacity onPress={() => props.onPrev()}>

@@ -17,11 +17,12 @@ import {
 import { scheduleOnRN } from 'react-native-worklets';
 import { useAccentColor } from '../components/ColorContext';
 import Header from '../components/header';
-import Mixtape from '../components/mixtape/mixtape';
+import { ClipDetails } from '../components/mixtape/mixtape';
 import PlayerControls from '../components/playerControls';
 import SongProgressBar from '../components/progressBar';
+import TapeFeed from '../components/tapeFeed';
 import { BoldText } from '../components/text';
-import { getLuminance, primaryColor } from '../constants';
+import { getLuminance } from '../constants';
 
 
 export const FFT_SIZE = 512;
@@ -34,19 +35,41 @@ export default function Player() {
   const nextPageAnimationValue = useSharedValue(0);
   const [playing, setPlaying] = useState(false);
   const [clip, setClip] = useState({ streamUrl: '', title: '', artistName: '', artistId: '' });
+
+  //mock data
+  const clipDataList = [{
+    title: clip.title,
+    artistName: clip.artistName,
+    artistId: clip.artistId,
+    artUri: require('../../assets/images/art4.jpg')
+  }, {
+    title: 'Feel it still',
+    artistName: 'artist 1',
+    artistId: '',
+    artUri: require('../../assets/images/art.jpg')
+  }, {
+    title: 'Do i wanna know',
+    artistName: 'artist 2',
+    artistId: '',
+    artUri: require('../../assets/images/art2.jpg')
+  }, {
+    title: 'Another song title',
+    artistName: 'artist 3',
+    artistId: '',
+    artUri: require('../../assets/images/art3.jpg')
+  }, {
+    title: 'Band Session 11/14',
+    artistName: 'artist 4',
+    artistId: '',
+    artUri: require('../../assets/images/art5.jpg')
+  },]
+
   const [menuOpen, setMenuOpen] = useState(false);
   const [visualizerHeights, setVisualizerHeights] = useState([0, 0, 0, 0, 0, 0, 0]);
   const [selectedFeed, setSelectedFeed] = useState('discover');
   const router = useRouter();
   const { accentColor, updateAccentColor } = useAccentColor();
-  const [controlColor, setControlColor] = useState(primaryColor);
-  const [curIndex, setCurIndex] = useState(0);
-
-  const arturi1 = require('../../assets/images/art.jpg');
-  const arturi2 = require('../../assets/images/art2.jpg');
-  const arturi3 = require('../../assets/images/art3.jpg');
-
-  const mixtapeArt = [arturi1, arturi2, arturi3, require('../../assets/images/art4.jpg'), require('../../assets/images/art5.jpg')];
+  const [currentlySelectedClip, setCurrrentlySelectedClip] = useState<ClipDetails>(clipDataList[0]);
 
   const auth = getAuth();
   const user = auth.currentUser;
@@ -87,10 +110,6 @@ export default function Player() {
     }
   });
 
-  useEffect(() => {
-    setControlColor(getLuminance(accentColor) > 200 ? primaryColor : 'white');
-  }, [accentColor]);
-
   const navigateToNewPage = async (page: string, props) => {
     const navigateAction = () => {
       router.navigate({
@@ -117,13 +136,12 @@ export default function Player() {
     setClip(responseData.clipData);
     console.log(responseData.streamUrl);
     player.replace(responseData.streamUrl);
-    setCurIndex(curIndex + 1);
   }
 
   useEffect(() => {
-    console.log(mixtapeArt[curIndex % mixtapeArt.length]);
-    updateAccentColor(mixtapeArt[curIndex % mixtapeArt.length]);
-  }, [curIndex])
+    // console.log('updating accent color');
+    updateAccentColor(clipDataList[0].artUri);
+  }, [currentlySelectedClip])
 
   //test api call
   useEffect(() => {
@@ -169,16 +187,15 @@ export default function Player() {
         currentTime={player.currentTime}
         duration={player.duration}
       />
-      <Mixtape
-        artUri={mixtapeArt[(curIndex + 1) % mixtapeArt.length]}
-        widthPercentage={.85}
-        clipDetails={{
-          artistName: clip.artistName,
-          title: clip.title
+      <TapeFeed
+        clipDetailsList={clipDataList}
+        isPlaying={playing}
+        onClick={(clip: ClipDetails) => navigateToNewPage('artist', { artistId: clip.artistId })}
+        onCurrentlyPlayingChanged={(clip: ClipDetails) => {
+          console.log('updating selected clip');
+          setCurrrentlySelectedClip(clip)
         }}
-        style={{marginBottom: 150}}
-        onClick={() => navigateToNewPage('artist', { artistId: clip.artistId })}
-        isPlaying={playing} />
+      />
       <SongProgressBar
         progress={player.currentTime / player.duration} // 60% through the song
         onSeek={(position) => {
@@ -189,7 +206,7 @@ export default function Player() {
         thumbColor={accentColor}
         duration={player.duration > 0 ? player.duration : 0}
         currentTime={player.currentTime}
-        style={{ zIndex: 100, width: '85%', position: 'absolute', marginTop: 650 }}
+        style={{ zIndex: 100, width: '85%', position: 'absolute', marginTop: 665 }}
       />
       <PlayerControls
         onAdd={() => { }}
@@ -199,7 +216,7 @@ export default function Player() {
         onNext={getRandomClipUrl}
         onPrev={() => { }}
         onRecord={() => navigateToNewPage('recorder', {})}
-        style={{marginBottom: 50}}
+        style={{ marginBottom: 50 }}
       />
     </View>
   );

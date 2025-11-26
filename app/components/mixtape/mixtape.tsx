@@ -5,14 +5,15 @@ import MixtapeArt from './mixtapeArt';
 import SpinningReels from './reel';
 
 
-type ClipDetails = {
+export type ClipDetails = {
     artistName: string,
     title: string,
+    artUri: string,
+    artistId: string
     //should add image here as well
 }
 
 type Props = {
-    artUri: string;
     style?: StyleProp<ViewStyle>;
     widthPercentage: number;
     clipDetails: ClipDetails;
@@ -28,19 +29,19 @@ export default function Mixtape(props: Props) {
             <MixtapeArt
                 widthPercentage={props.widthPercentage}
                 grayscale={false}
-                artUri={props.artUri}
+                artUri={props.clipDetails.artUri}
                 style={{ zIndex: 10, }}
             />
             <SpinningReels
                 style={{ zIndex: 201, position: 'absolute', }}
                 isPlaying={props.isPlaying}
                 reelSize={60}
-                leftStyle={{ marginTop: '24%', marginLeft: '23%' }}
-                rightStyle={{ marginTop: '24%', marginLeft: '58%' }}
+                leftStyle={{ marginTop: '21%', marginLeft: '20%' }}
+                rightStyle={{ marginTop: '21%', marginLeft: '60%' }}
             />
             <BoldText style={styles.songName} numberOfLines={1}>{props.clipDetails.title}</BoldText>
             <Text style={styles.artistName} numberOfLines={1}>{props.clipDetails.artistName}</Text>
-         </TouchableOpacity>
+        </TouchableOpacity>
     );
 }
 
@@ -53,7 +54,8 @@ const styles = StyleSheet.create({
         color: textColor,
         fontSize: 20,
         fontWeight: '500',
-        marginLeft: '5%'
+        marginLeft: '3%',
+        marginTop: '5%'
         // textAlign: 'left',
         // maxWidth: '90%', // keep it from overflowing horizontally
         // // backgroundColor: 'yellow',
@@ -63,8 +65,8 @@ const styles = StyleSheet.create({
         color: 'rgba(255,255,255,.8)',
         fontSize: 16,
         fontWeight: '400',
-        marginLeft: '5%'
-
+        marginLeft: '3%',
+        marginTop: '2%'
         // textAlign: 'left',
         // marginTop: 5,
         // zIndex: 5,

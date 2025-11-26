@@ -1,4 +1,4 @@
-import { Canvas, Group, Image, Path, Shadow, Skia, useImage } from '@shopify/react-native-skia';
+import { Canvas, Group, Image, Skia, useImage } from '@shopify/react-native-skia';
 import React from 'react';
 import { Dimensions, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 
@@ -26,7 +26,7 @@ export default function MixtapeArt(props: Props) {
 
     // Padding around the mixtape so shadow can show.
     // Increase if you want more space for shadow (this is per-side padding).
-    const PADDING = 20;
+    const PADDING = 0;
 
     // Full canvas size
     const canvasWidth = Math.ceil(canvasContentWidth + PADDING * 2);
@@ -84,13 +84,13 @@ export default function MixtapeArt(props: Props) {
         <View style={[styles.container, props.style]}>
             <Canvas style={{ width: canvasWidth, height: canvasHeight, backgroundColor: 'transparent' }}>
                 {/* Shadow drawn on the path (path has been translated by PADDING already) */}
-                <Group>
-                    {!props.grayscale ? <>
-                        {/* <Shadow dx={0} dy={10} blur={5} color={'black'} /> */}
+                {/* <Group> */}
+                    {/* {!props.grayscale ? <>
+                        
                         <Shadow dx={0} dy={-10} blur={5} color={'black'} />
                     </> : <></>}
                     <Path path={path} color="white" style="fill" />
-                </Group>
+                </Group> */}
 
                 {/* Clipped album art, positioned and sized so it's centered within the mixtape area */}
                 <Group clip={path}>
