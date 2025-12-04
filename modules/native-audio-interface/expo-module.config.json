@@ -1,0 +1,9 @@
+{
+  "platforms": ["ios", "android", "web"],
+  "ios": {
+    "modules": ["NativeAudioInterfaceModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.nativeaudiointerface.NativeAudioInterfaceModule"]
+  }
+}

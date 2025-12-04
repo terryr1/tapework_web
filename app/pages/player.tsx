@@ -22,8 +22,6 @@ import PlayerControls from '../components/playerControls';
 import SongProgressBar from '../components/progressBar';
 import TapeFeed from '../components/tapeFeed';
 import { BoldText } from '../components/text';
-import { getLuminance } from '../constants';
-
 
 export const FFT_SIZE = 512;
 export const GROUP_QUANTITY = 32;
@@ -41,7 +39,7 @@ export default function Player() {
     title: clip.title,
     artistName: clip.artistName,
     artistId: clip.artistId,
-    artUri: require('../../assets/images/art4.jpg')
+    artUri: require('../../assets/images/art3.jpg')
   }, {
     title: 'Feel it still',
     artistName: 'artist 1',
@@ -51,17 +49,17 @@ export default function Player() {
     title: 'Do i wanna know',
     artistName: 'artist 2',
     artistId: '',
-    artUri: require('../../assets/images/art2.jpg')
+    artUri: require('../../assets/images/art5.jpg')
   }, {
     title: 'Another song title',
     artistName: 'artist 3',
     artistId: '',
-    artUri: require('../../assets/images/art3.jpg')
+    artUri: require('../../assets/images/art2.jpg')
   }, {
     title: 'Band Session 11/14',
     artistName: 'artist 4',
     artistId: '',
-    artUri: require('../../assets/images/art5.jpg')
+    artUri: require('../../assets/images/art2.jpg')
   },]
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -106,7 +104,7 @@ export default function Player() {
         return arr.reduce((a, b) => a + b, 0) / arr.length;
       }
 
-      setVisualizerHeights([0, 0, Math.min(5 * scale * avg(bass), 20), Math.min(5 * scale * avg(mid), 20), Math.min(15 * scale * avg(treble), 20), 0, 0]);
+      setVisualizerHeights([0, 0, Math.min(5 * scale * avg(bass), 30), Math.min(5 * scale * avg(mid), 30), Math.min(15 * scale * avg(treble), 30), 0, 0]);
     }
   });
 
@@ -169,7 +167,7 @@ export default function Player() {
   const headerLeft =
     (<TouchableOpacity onPress={() => setSelectedFeed('discover')} style={{ flexDirection: 'row', alignItems: 'center' }}>
       <BoldText style={styles.optionName}>Discover</BoldText>
-      <Ionicons name="chevron-down-outline" size={35} color={'white'} style={{ ...styles.optionName, marginTop: 2 }} />
+      {/* <Ionicons name="chevron-down-outline" size={35} color={'white'} style={{ ...styles.optionName, marginTop: 2 }} /> */}
     </TouchableOpacity>)
 
   const headerRight =
@@ -183,9 +181,6 @@ export default function Player() {
         leftContent={headerLeft}
         rightContent={headerRight}
         centerContent={undefined}
-        heights={visualizerHeights}
-        currentTime={player.currentTime}
-        duration={player.duration}
       />
       <TapeFeed
         clipDetailsList={clipDataList}
@@ -201,12 +196,12 @@ export default function Player() {
         onSeek={(position) => {
           player.seekTo(position * player.duration);
         }}
-        trackColor={getLuminance(accentColor) > 200 ? 'rgba(40,40,40,.75)' : 'rgba(40,40,40,.75)'}
-        progressColor={accentColor}
-        thumbColor={accentColor}
+        trackColor={'white'}
+        progressColor={'red'}
+        thumbColor={'white'}
         duration={player.duration > 0 ? player.duration : 0}
         currentTime={player.currentTime}
-        style={{ zIndex: 100, width: '85%', position: 'absolute', marginTop: 665 }}
+        style={{ zIndex: 100, width: '85%', position: 'absolute', marginTop: 590 }}
       />
       <PlayerControls
         onAdd={() => { }}
@@ -217,6 +212,10 @@ export default function Player() {
         onPrev={() => { }}
         onRecord={() => navigateToNewPage('recorder', {})}
         style={{ marginBottom: 50 }}
+        isRecording={false}
+        heights={visualizerHeights}
+        currentTime={player.currentTime}
+        duration={player.duration}
       />
     </View>
   );

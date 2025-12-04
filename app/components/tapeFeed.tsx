@@ -1,5 +1,6 @@
 import { Dimensions, FlatList, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import Mixtape, { ClipDetails } from '../components/mixtape/mixtape';
+import { useAccentColor } from './ColorContext';
 import MixtapeListItem from './mixtape/mixtapeListItem';
 
 type Props = {
@@ -15,19 +16,21 @@ export default function TapeFeed(props: Props) {
 
     // props.onCurrentlyPlayingChanged(props.clipDetailsList[0]);
     const screenHeight = Dimensions.get('window').height;
+    const { accentColor } = useAccentColor();
 
     return (
         <View style={[styles.container, props.style]}>
             <FlatList
-                style={{ zIndex: 100, marginTop: 150, marginLeft: 5, maxHeight: screenHeight * .22 }}
+                style={{ zIndex: 100, marginLeft: 25, maxHeight: screenHeight * .15, marginTop: 0, marginBottom: 30 }}
                 data={props.clipDetailsList.slice(1, props.clipDetailsList.length)}
                 horizontal={false}
+                showsVerticalScrollIndicator={false}
                 renderItem={({ item, index }) => {
                     return (
                         <MixtapeListItem
-                            widthPercentage={.175}
+                            widthPercentage={.16}
                             clipDetails={item}
-                            style={{ marginTop: 20, marginLeft: 10, }}
+                            style={{ marginTop: 20, marginLeft: 15, }}
                             onClick={() => props.onClick(item)}
                             isPlaying={props.isPlaying} />
                     );
@@ -36,7 +39,7 @@ export default function TapeFeed(props: Props) {
             <Mixtape
                 widthPercentage={.85}
                 clipDetails={props.clipDetailsList[0]}
-                style={{ marginBottom: 200, marginLeft: 10 }}
+                style={{ marginBottom: 360, marginLeft: 30 }}
                 onClick={() => props.onClick()}
                 isPlaying={props.isPlaying} />
         </View>
@@ -46,10 +49,11 @@ export default function TapeFeed(props: Props) {
 
 const styles = StyleSheet.create({
     container: {
-        width: '90%', flex: 1, // This ensures the View takes up the entire screen
+        width: '100%',  // This ensures the View takes up the entire screen
         justifyContent: 'space-between', // Centers content vertically
         alignItems: 'flex-start', // Centers content horizontally }
         // backgroundColor: 'blue',
-        position: 'absolute', height: '100%'
+        position: 'absolute', 
+        marginTop: 140
     }
 });

@@ -14,31 +14,22 @@ import { File } from 'expo-file-system';
 import { useRouter } from 'expo-router';
 import { fetch } from 'expo/fetch';
 import FFT from 'fft.js';
-import { getAuth } from "firebase/auth";
+import { getAuth } from 'firebase/auth';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue
 } from "react-native-reanimated";
-import Forward from '../../assets/svg/forward.svg';
-import Pause from '../../assets/svg/pause.svg';
-import Play from '../../assets/svg/play.svg';
-import Plus from '../../assets/svg/plus.svg';
-import Record from '../../assets/svg/record.svg';
-import StopRecord from '../../assets/svg/record_stop.svg';
-import Rewind from '../../assets/svg/rewind.svg';
+// import * as AudioInterface from 'tapework-audio-interface';
 import { useAccentColor } from '../components/ColorContext';
+import Header from '../components/header';
+import PlayerControls from '../components/playerControls';
+import SongProgressBar from '../components/progressBar';
+import TapeFeed from '../components/tapeFeed';
 import { Text } from '../components/text';
-import Visualizer from '../components/visualizer';
-import { getLuminance, primaryColor, textColor } from '../constants';
+import { getLuminance, textColor } from '../constants';
 
-export interface RecorderProps {
-  updateRecording: Function
-}
-
-//we should let ppl pick the background color and auto change textColor based on which color they pick
-const recorderColor = '#e4501e' //default: #ff3131
 export const FFT_SIZE = 512;
 export const GROUP_QUANTITY = 32;
 export const PLAYER_WIDTH = 250;
@@ -49,37 +40,60 @@ export default function Player() {
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [recordingName, setRecordingName] = useState<string>('New recording');
   const [audioUri, setAudioUri] = useState('');
-  const [uploadUrl, setUploadUrl] = useState<string>();
   const recorderState = useAudioRecorderState(audioRecorder);
   const player = useAudioPlayer('');
   const nextPageAnimationValue = useSharedValue(0);
   const { accentColor } = useAccentColor();
-  const [controlColor, setControlColor] = useState(primaryColor);
+  const [playing, setPlaying] = useState(false);
+  const [heightSet, setHeightSet] = useState([[0, 0, 0, 0, 0, 0, 0]]);
+  const router = useRouter();
+
+  const auth = getAuth();
+  const user = auth.currentUser;
 
 
-  useEffect(() => {
-    setControlColor(getLuminance(accentColor) > 200 ? primaryColor : 'white');
-  }, [accentColor]);
+  if (!user) {
+    throw new Error("User not signed in");
+  }
+
+  //mock data
+  const clipDataList = [{
+    title: 'New recording',
+    artistName: 'Terry',
+    artistId: 'none',
+    artUri: require('../../assets/images/art3.jpg')
+  }, {
+    title: 'Feel it still',
+    artistName: 'artist 1',
+    artistId: '',
+    artUri: require('../../assets/images/art.jpg')
+  }, {
+    title: 'Do i wanna know',
+    artistName: 'artist 2',
+    artistId: '',
+    artUri: require('../../assets/images/art5.jpg')
+  }, {
+    title: 'Another song title',
+    artistName: 'artist 3',
+    artistId: '',
+    artUri: require('../../assets/images/art2.jpg')
+  }, {
+    title: 'Band Session 11/14',
+    artistName: 'artist 4',
+    artistId: '',
+    artUri: require('../../assets/images/art2.jpg')
+  },]
 
   const record = async () => {
-    console.log('starting to record');
-    await audioRecorder.prepareToRecordAsync({ isMeteringEnabled: true, ...RecordingPresets.HIGH_QUALITY });
-    audioRecorder.record();
+    console.log('record clicked');
+    if (recorderState.isRecording) {
+      stopRecording();
+    } else {
+      console.log('starting to record');
+      await audioRecorder.prepareToRecordAsync({ isMeteringEnabled: true, ...RecordingPresets.HIGH_QUALITY });
+      audioRecorder.record();
+    }
   };
-
-  const animatedStyleOptions = useAnimatedStyle(() => ({
-    ...styles.topSection,
-    transform: [{ translateX: nextPageAnimationValue.value }],
-    marginTop: 100,
-  }));
-
-  const animatedStyleSong = useAnimatedStyle(() => ({
-    width: 300,
-    alignItems: 'flex-start',
-    transform: [{ translateX: nextPageAnimationValue.value }],
-  }));
-
-  let i = 0;
 
   useAudioSampleListener(player, (sample) => {
     // Use sample.channels array for audio visualization
@@ -109,11 +123,9 @@ export default function Player() {
 
     setHeightSet([[0, 0, Math.min(5 * scale * avg(bass), 50), Math.min(5 * scale * avg(mid), 50), Math.min(15 * scale * avg(treble), 50), 0, 0]]);
 
-    i += 1;
   });
 
   useEffect(() => {
-
     if (recorderState.metering) {
       console.log(recorderState.metering);
       const level = Math.max(-50, recorderState.metering);
@@ -122,15 +134,7 @@ export default function Player() {
 
       setHeightSet([[0, 0, 0, normalized * 50, 0, 0, 0]]);
     }
-
   }, [recorderState.metering]);
-
-  // useFocusEffect(useCallback(() => {
-  //   nextPageAnimationValue.value = 400;
-  //   requestAnimationFrame(() => {
-  //     nextPageAnimationValue.value = withTiming(0, { duration: 500, easing: Easing.cubic });
-  //   });
-  // }, []));
 
 
   const stopRecording = async () => {
@@ -146,20 +150,6 @@ export default function Player() {
     setHeightSet([[0, 0, 0, 0, 0, 0, 0]]);
   };
 
-  const auth = getAuth();
-  const user = auth.currentUser;
-
-  if (!user) {
-    throw new Error("User not signed in");
-  }
-
-  //test api call
-  useEffect(() => {
-    console.log('calling get upload signed url');
-    record();
-
-  }, []);
-
   useEffect(() => {
     (async () => {
       console.log('requesting perm');
@@ -173,14 +163,8 @@ export default function Player() {
         allowsRecording: true,
       });
     })();
+    record();
   }, []);
-
-  const [curAudio, setCurAudio] = useState('');
-  const [playing, setPlaying] = useState(false);
-  const [heightSet, setHeightSet] = useState([[0, 0, 0, 0, 0, 0, 0]]);
-  const [duration, setDuration] = useState<number>(30000); // default 30s
-  const [selectedFeed, setSelectedFeed] = useState('discover')
-  const router = useRouter();
 
   useEffect(() => {
     if (playing)
@@ -250,46 +234,67 @@ export default function Player() {
       .catch(error => console.error(error));
   }
 
+  const leftContent = (<TouchableOpacity onPress={() => {
+    router.navigate('/pages/player');
+  }}>
+    <Ionicons name="caret-back-outline" size={25} color={textColor} />
+  </TouchableOpacity>);
+
+  const rightContent = (<TouchableOpacity onPress={async () => await onSave()}>
+    <Text style={styles.optionName}>Save</Text>
+  </TouchableOpacity>);
+
+  const animatedStyleSong = useAnimatedStyle(() => ({
+    width: 300,
+    alignItems: 'flex-start',
+    transform: [{ translateX: nextPageAnimationValue.value }],
+  }));
+
+
+  const etc = (<Animated.View style={animatedStyleSong}>
+    <TextInput style={styles.songName} onChangeText={text => setRecordingName(text)} value={recordingName} ></TextInput>
+    <Text style={styles.artistName}>Terry</Text>
+  </Animated.View>);
+
   return (
     <View style={styles.container}>
-      {/* <DotGrid /> */}
-      <Animated.View style={animatedStyleOptions}>
-        <TouchableOpacity onPress={() => {
-          router.navigate('/pages/player');
-        }}>
-          <Ionicons name="caret-back-outline" size={25} color={textColor} />
-        </TouchableOpacity>
-        <TouchableOpacity onPress={async () => await onSave()}>
-          <Text style={styles.optionName}>Save</Text>
-        </TouchableOpacity>
-      </Animated.View>
-
-      <View style={styles.bottomContainer}>
-        <Animated.View style={animatedStyleSong}>
-          <TextInput style={styles.songName} onChangeText={text => setRecordingName(text)} value={recordingName} ></TextInput>
-          <Text style={styles.artistName}>Terry</Text>
-        </Animated.View>
-        <View style={styles.bottomSection}>
-          <Visualizer style={{ marginBottom: 20 }} heights={heightSet[0]} duration={player.duration > 0 ? player.duration : -1} currentTime={player.currentTime}/>
-          <View style={styles.controls}>
-            <TouchableOpacity onPress={recorderState.isRecording ? stopRecording : record}>
-              {recorderState.isRecording ? <StopRecord height={30} color={recorderColor} /> : <Record height={30} color={recorderColor} />}
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => setPlaying(!playing)}>
-              {playing ? (<Pause height={30} color={controlColor} />) : (<Play height={30} color={controlColor} />)}
-            </TouchableOpacity>
-            <TouchableOpacity disabled={true} style={{ opacity: 0.5 }}>
-              <Rewind height={30} color={controlColor} />
-            </TouchableOpacity>
-            <TouchableOpacity disabled={true} style={{ opacity: 0.5 }}>
-              <Forward height={30} color={controlColor} />
-            </TouchableOpacity>
-            <TouchableOpacity disabled={true} style={{ opacity: 0.5 }}>
-              <Plus height={30} color={controlColor} />
-            </TouchableOpacity>
-          </View>
-        </View>
-      </View>
+      <Header
+        leftContent={leftContent}
+        rightContent={rightContent}
+        centerContent={undefined}
+      />
+      <TapeFeed
+        clipDetailsList={clipDataList}
+        isPlaying={playing}
+        onClick={() => { }}
+        onCurrentlyPlayingChanged={() => { }}
+      />
+      <SongProgressBar
+        progress={player.currentTime / player.duration} // 60% through the song
+        onSeek={(position) => {
+          player.seekTo(position * player.duration);
+        }}
+        trackColor={getLuminance(accentColor) > 200 ? 'rgba(40,40,40,.75)' : 'rgba(40,40,40,.75)'}
+        progressColor={accentColor}
+        thumbColor={accentColor}
+        duration={player.duration > 0 ? player.duration : 0}
+        currentTime={player.currentTime}
+        style={{ zIndex: 100, width: '85%', position: 'absolute', marginTop: 590 }}
+      />
+      <PlayerControls
+        onAdd={() => { }}
+        onPlayChange={() =>
+          setPlaying(!playing)}
+        isPlaying={playing}
+        onNext={() => { }}
+        onPrev={() => { }}
+        onRecord={() => record()}
+        style={{ marginBottom: 50 }}
+        isRecording={recorderState.isRecording}
+        heights={heightSet[0]}
+        currentTime={player.currentTime}
+        duration={player.duration}
+      />
     </View>
   );
 
@@ -300,60 +305,6 @@ const styles = StyleSheet.create({
     flex: 1, // This ensures the View takes up the entire screen
     justifyContent: 'space-between', // Centers content vertically
     alignItems: 'center', // Centers content horizontally
-  },
-  artistPageName: {
-    color: textColor,
-    fontSize: 26,
-    fontWeight: '400',
-    marginBottom: 10,
-    letterSpacing: 0.5,
-    textAlign: 'left',
-    maxWidth: '90%', // keep it from overflowing horizontally
-  },
-  artistPageSongName: {
-    color: textColor,
-    fontSize: 18,
-    fontWeight: '400',
-    marginBottom: 10,
-    letterSpacing: 0.5,
-    textAlign: 'left',
-    maxWidth: '90%', // keep it from overflowing horizontally
-  },
-  bottomContainer: {
-    flex: 1, // This ensures the View takes up the entire screen
-    justifyContent: 'flex-end', // Centers content vertically
-    alignItems: 'center', // Centers content horizontally
-  },
-  optionIndicator: {
-    height: 10,
-    width: 10,
-    borderRadius: 5,
-    marginBottom: 12,
-    marginTop: 11,
-    marginRight: 11,
-  },
-  optionIndicators: {
-    alignItems: 'flex-start', // Centers content horizontally
-    gap: 12,
-  },
-  options: {
-    flex: 1, // This ensures the View takes up the entire screen
-    justifyContent: 'flex-end', // Centers content vertically
-    alignItems: 'flex-start', // Centers content horizontally
-  },
-  topSection: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    width: '75%',
-    marginBottom: 30,
-  },
-  bottomSection: {
-    alignItems: 'center',
-    paddingBottom: 40, // Bottom spacing for safe area
-  },
-  cassette: {
-    width: '50%',
-    marginBottom: 10,
   },
   songName: {
     color: textColor,
@@ -379,16 +330,5 @@ const styles = StyleSheet.create({
     fontSize: 20,
     marginBottom: 20,
     textAlign: 'center',
-  },
-
-  controls: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    width: '75%',
-    marginBottom: 60,
-  },
-  text: {
-    color: 'white', // Sets the text color to white for contrast
-    fontSize: 20,
   },
 });

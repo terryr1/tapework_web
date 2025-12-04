@@ -1,8 +1,9 @@
 
+import { NativeAudioInterfaceModule } from '@/modules/native-audio-interface';
 import { Redirect } from 'expo-router';
 import { initializeApp } from 'firebase/app';
 import { getAuth, onAuthStateChanged } from "firebase/auth";
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 // Initialize Firebase
 const firebaseConfig = {
@@ -32,6 +33,10 @@ export default function HomeScreen() {
   const [unauthorized, setUnauthorized] = useState(true);
 
   const auth = getAuth();
+
+  useEffect(() => {
+    console.log(NativeAudioInterfaceModule.hello());
+  }, []);
 
 
   onAuthStateChanged(auth, (user) => {

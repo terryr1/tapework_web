@@ -34,7 +34,7 @@ export default function Visualizer(props: Props) {
     }
 
     const width = Dimensions.get("window").width;
-    const height = 130;
+    const height = 330;
 
     const waveCount = 7; // number of full crests
     const pointsPerWave = 40; // number of points per crest
@@ -90,7 +90,7 @@ export default function Visualizer(props: Props) {
         //offset here bc its a little off center horizontally
         for (let i = 0; i < totalPoints; i++) {
             const x = xPositions[i];
-            const offset = 15;
+            const offset = 305;
             const y = yValues[(i + offset) % totalPoints];
             if (i === 0) path.moveTo(x, y);
             else path.lineTo(x, y);
@@ -135,20 +135,20 @@ export default function Visualizer(props: Props) {
         <Canvas style={[{ width: width, height: height }, props.style]}>
 
             {/* TOP REGION CLIPPED */}
-            {/* <Group clip={bottomArea}>
-                <Rect x={0} y={0} width={width} height={height} color={'rgb(20,20,20)'} />
+            {/* <Group clip={topArea}>
+                <Rect x={0} y={0} width={width} height={height} color={primaryColor} />
             </Group> */}
 
             {/* BOTTOM BACKGROUND CLIPPED */}
             {/* <Group clip={bottomArea}>
-                <Rect x={0} y={0} width={width} height={height} color={'black'} />
+                <Rect x={0} y={0} width={width} height={height} color={accentColor} />
             </Group> */}
 
             <Path
                 path={wavePath}
                 strokeWidth={6}
                 style={'stroke'}
-                color={'white'} //'#e4501e'
+                color={'rgba(255,255,255,1)'} //'#e4501e'
                 strokeCap="round"
                 strokeJoin="round"
                 // transform={[{ translateX: 2.5 }]}
