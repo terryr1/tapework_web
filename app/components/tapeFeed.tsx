@@ -1,7 +1,8 @@
-import { Dimensions, FlatList, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { ReactNode } from 'react';
+import { Dimensions, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import Mixtape, { ClipDetails } from '../components/mixtape/mixtape';
 import { useAccentColor } from './ColorContext';
-import MixtapeListItem from './mixtape/mixtapeListItem';
+import MixtapeArt from './mixtape/mixtapeArt';
 
 type Props = {
     style?: StyleProp<ViewStyle>;
@@ -18,30 +19,53 @@ export default function TapeFeed(props: Props) {
     const screenHeight = Dimensions.get('window').height;
     const { accentColor } = useAccentColor();
 
+    console.log(`Rendering TapeFeed with ${props.clipDetailsList[0].artUri} items.`);
+
+    const section1: ReactNode[] = [];
+    props.clipDetailsList.forEach((clipDetails, index) => {
+        if (index % 2 === 1 || index === 0) return;
+        section1.push(
+            <MixtapeArt
+                widthPercentage={.15}
+                grayscale={false}
+                artUri={clipDetails.artUri}
+                style={{ zIndex: 10 }} />
+        );
+    });
+
+    const section2: ReactNode[] = []
+    props.clipDetailsList.forEach((clipDetails, index) => {
+        if (index % 2 === 0) return;
+        section2.push(
+            <MixtapeArt
+                widthPercentage={.15}
+                grayscale={false}
+                artUri={clipDetails.artUri}
+                style={{ zIndex: 10 }} />
+        );
+    });
+
     return (
         <View style={[styles.container, props.style]}>
-            <FlatList
-                style={{ zIndex: 100, marginLeft: 25, maxHeight: screenHeight * .15, marginTop: 0, marginBottom: 30 }}
-                data={props.clipDetailsList.slice(1, props.clipDetailsList.length)}
-                horizontal={false}
-                showsVerticalScrollIndicator={false}
-                renderItem={({ item, index }) => {
-                    return (
-                        <MixtapeListItem
-                            widthPercentage={.16}
-                            clipDetails={item}
-                            style={{ marginTop: 20, marginLeft: 15, }}
-                            onClick={() => props.onClick(item)}
+            <View style={{ flexDirection: 'column' }}>
+                <View style={{ flexDirection: 'row', height: 175, marginHorizontal: 20 }}>
+                    <View style={{ flexDirection: 'column', width: '50%' }}>
+                        <Mixtape
+                            widthPercentage={.4}
+                            clipDetails={props.clipDetailsList[0]}
+                            style={{ flex: 1 }}
+                            onClick={() => props.onClick()}
                             isPlaying={props.isPlaying} />
-                    );
-                }}
-            />
-            <Mixtape
-                widthPercentage={.85}
-                clipDetails={props.clipDetailsList[0]}
-                style={{ marginBottom: 360, marginLeft: 30 }}
-                onClick={() => props.onClick()}
-                isPlaying={props.isPlaying} />
+                    </View>
+                    <View style={{ flexDirection: 'column', width: '50%', gap: 20, height: '100%', flexWrap: 'wrap' }}>
+                        {section1}
+                    </View>
+                </View>
+                <View style={{ flexDirection: 'row', height: 175, marginHorizontal: 20, gap: 20, width: '50%', flexWrap: 'wrap' }}>
+                    {section2}
+                </View>
+            </View>
+
         </View>
     );
 
@@ -50,10 +74,7 @@ export default function TapeFeed(props: Props) {
 const styles = StyleSheet.create({
     container: {
         width: '100%',  // This ensures the View takes up the entire screen
-        justifyContent: 'space-between', // Centers content vertically
-        alignItems: 'flex-start', // Centers content horizontally }
         // backgroundColor: 'blue',
-        position: 'absolute', 
-        marginTop: 140
+
     }
 });

@@ -10,7 +10,6 @@ import {
     View
 } from "react-native";
 import { Text } from '../components/text';
-import Visualizer from '../components/visualizer';
 import { textColor } from '../constants';
 
 // Endpoint
@@ -174,13 +173,6 @@ export default function Auth() {
                         </TouchableOpacity>
                     </View>
                 </View>}
-
-
-            <View style={styles.bottomContainer}>
-                <View style={styles.bottomSection}>
-                    <Visualizer style={{ marginBottom: 50 }} heights={[0, 0, 0, 0, 0, 0, 0]} duration={-1} currentTime={0} />
-                </View>
-            </View>
         </View>
     );
 

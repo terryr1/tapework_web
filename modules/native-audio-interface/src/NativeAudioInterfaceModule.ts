@@ -4,7 +4,7 @@ import { NativeAudioInterfaceModuleEvents } from './NativeAudioInterface.types';
 
 declare class NativeAudioInterfaceModule extends NativeModule<NativeAudioInterfaceModuleEvents> {
   PI: number;
-  hello(): string;
+  playAudioInSync(audioUris: string[]): Promise<void>;
   setValueAsync(value: string): Promise<void>;
 }
 

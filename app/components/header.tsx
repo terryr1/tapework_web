@@ -1,6 +1,8 @@
+import Color from 'color';
 import { ReactNode } from 'react';
-import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { StatusBar, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { useAccentColor } from '../components/ColorContext';
+import { getLuminance } from '../constants';
 
 type Props = {
     style?: StyleProp<ViewStyle>;
@@ -14,15 +16,16 @@ export default function Header(props: Props) {
 
     return (
         <View style={[styles.container, props.style]}>
-            {/* <DotGrid colors={[addAlpha(accentColor, .5), "rgba(25,25,25,0)"]} rows={45} style={{ zIndex: 0, pointerEvents: 'none' }}  /> */}
+            <StatusBar barStyle={getLuminance(accentColor) > 150 ? 'dark-content' : 'light-content'}></StatusBar>
+            <View style={{position: 'absolute', width: '100%', height: '400%', backgroundColor: Color(accentColor).desaturate(0).hex(), marginTop: 0}}></View>
             <View style={styles.topSection}>
-                <View style={styles.options}>
+                <View style={{width: '33%', alignItems: 'flex-start'}}>
                     {props.leftContent}
                 </View>
-                <View>
+                <View style={{width: '33%', alignItems: 'center'}}>
                     {props.centerContent}
                 </View>
-                <View style={{ flexDirection: 'column', gap: 25, marginRight: '8%' }}>
+                <View style={{width: '33%', alignItems: 'flex-end'}}>
                     {props.rightContent}
                 </View>
             </View>
@@ -51,7 +54,7 @@ const styles = StyleSheet.create({
     topSection: {
         flexDirection: 'row',
         justifyContent: 'space-between',
-        width: '100%',
+        width: '90%',
         // height: '20%',
         // marginBottom: 30,
         // backgroundColor: 'rgb(40,40,40)'

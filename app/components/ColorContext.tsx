@@ -5,16 +5,19 @@ import { getLuminance } from '../constants';
 
 interface ColorContextType {
     accentColor: string;
+    textColor: string;
     updateAccentColor: (imageUri: any) => Promise<void>;
 }
 
 const ColorContext = createContext<ColorContextType>({
     accentColor: '#1a1a1a',
     updateAccentColor: async () => { },
+    textColor: 'black'
 });
 
 export const ColorProvider = ({ children }: { children: React.ReactNode }) => {
     const [accentColor, setAccentColor] = useState('#1a1a1a');
+    const [textColor, setTextColor] = useState('black');
     const [colorCache, setColorCache] = useState<Map<string, string>>(new Map());
 
     const updateAccentColor = useCallback(async (imageUri: any) => {
@@ -47,6 +50,7 @@ export const ColorProvider = ({ children }: { children: React.ReactNode }) => {
             // Update cache
             setColorCache(prev => new Map(prev).set(cacheKey, vibrantColor));
             setAccentColor(vibrantColor);
+            setTextColor(getLuminance(vibrantColor) > 150 ? 'black' : 'white');
         } catch (error) {
             console.error('Error extracting color:', error);
             setAccentColor('#1a1a1a');
@@ -54,7 +58,7 @@ export const ColorProvider = ({ children }: { children: React.ReactNode }) => {
     }, [colorCache]);
 
     return (
-        <ColorContext.Provider value={{ accentColor, updateAccentColor }}>
+        <ColorContext.Provider value={{ accentColor, updateAccentColor, textColor }}>
             {children}
         </ColorContext.Provider>
     );

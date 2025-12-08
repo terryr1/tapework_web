@@ -1,15 +1,12 @@
 import { Quicksand_400Regular, Quicksand_600SemiBold, useFonts } from '@expo-google-fonts/dev';
 import { DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { Stack } from 'expo-router';
-import {
-  StatusBar
-} from "react-native";
 import 'react-native-reanimated';
 
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { ColorProvider, useAccentColor } from './components/ColorContext';
-import { getLuminance, primaryColor } from './constants';
+import { primaryColor } from './constants';
 
 export const unstable_settings = {
   anchor: '(tabs)',
@@ -45,7 +42,6 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={MyTheme}>
       <ColorProvider>
-        <StatusBar barStyle={getLuminance(primaryColor) > 150 ? 'dark-content' : 'light-content'}></StatusBar>
         <Stack
           screenOptions={{
             contentStyle: { backgroundColor: primaryColor },

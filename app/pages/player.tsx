@@ -1,9 +1,11 @@
+import { NativeAudioInterfaceModule } from '@/modules/native-audio-interface';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   requestRecordingPermissionsAsync,
   useAudioPlayer,
   useAudioSampleListener
 } from 'expo-audio';
+import { Directory, File, Paths } from 'expo-file-system';
 import { useRouter } from 'expo-router';
 import FFT from 'fft.js';
 import { getAuth } from "firebase/auth";
@@ -19,7 +21,6 @@ import { useAccentColor } from '../components/ColorContext';
 import Header from '../components/header';
 import { ClipDetails } from '../components/mixtape/mixtape';
 import PlayerControls from '../components/playerControls';
-import SongProgressBar from '../components/progressBar';
 import TapeFeed from '../components/tapeFeed';
 import { BoldText } from '../components/text';
 
@@ -31,6 +32,7 @@ const scale = .5;//Platform.OS === 'android' ? .5 : 1;
 export default function Player() {
   const player = useAudioPlayer('');
   const nextPageAnimationValue = useSharedValue(0);
+  const { textColor } = useAccentColor();
   const [playing, setPlaying] = useState(false);
   const [clip, setClip] = useState({ streamUrl: '', title: '', artistName: '', artistId: '' });
 
@@ -39,7 +41,7 @@ export default function Player() {
     title: clip.title,
     artistName: clip.artistName,
     artistId: clip.artistId,
-    artUri: require('../../assets/images/art3.jpg')
+    artUri: require('../../assets/images/art4.jpg')
   }, {
     title: 'Feel it still',
     artistName: 'artist 1',
@@ -54,7 +56,7 @@ export default function Player() {
     title: 'Another song title',
     artistName: 'artist 3',
     artistId: '',
-    artUri: require('../../assets/images/art2.jpg')
+    artUri: require('../../assets/images/art3.jpg')
   }, {
     title: 'Band Session 11/14',
     artistName: 'artist 4',
@@ -119,6 +121,17 @@ export default function Player() {
     });
   }
 
+  const download = async (url: string) => {
+    const localDirectory = new Directory(Paths.cache, `clips/${Date.now()}`);
+
+    if(!localDirectory.exists){
+      localDirectory.create();
+    }
+
+    const result = await File.downloadFileAsync(url, localDirectory);
+    return result.uri//new URL(result.uri).pathname;
+  };
+
   const getRandomClipUrl = async () => {
     const idToken = await user.getIdToken();
     console.log(idToken);
@@ -133,7 +146,11 @@ export default function Player() {
     const responseData = await response.json();
     setClip(responseData.clipData);
     console.log(responseData.streamUrl);
-    player.replace(responseData.streamUrl);
+    const localUri = await download(responseData.streamUrl);
+    console.log('local uri: ' + new URL(localUri).pathname);
+
+    NativeAudioInterfaceModule.playAudioInSync([new URL(localUri).pathname]);
+    // player.replace(localUri);
   }
 
   useEffect(() => {
@@ -165,14 +182,19 @@ export default function Player() {
   }
 
   const headerLeft =
-    (<TouchableOpacity onPress={() => setSelectedFeed('discover')} style={{ flexDirection: 'row', alignItems: 'center' }}>
-      <BoldText style={styles.optionName}>Discover</BoldText>
-      {/* <Ionicons name="chevron-down-outline" size={35} color={'white'} style={{ ...styles.optionName, marginTop: 2 }} /> */}
-    </TouchableOpacity>)
+  <TouchableOpacity onPress={() => setMenuOpen(true)} >
+  <Ionicons name="chevron-down" size={16} color={textColor} style={{ padding: 6, borderRadius: 6 }} />
+</TouchableOpacity>
+
+const headerCenter =
+(<TouchableOpacity onPress={() => setSelectedFeed('discover')} style={{ flexDirection: 'row', alignItems: 'center' }}>
+  <BoldText style={{...styles.optionName, fontSize: 16, color: textColor}}>Feed</BoldText>
+  {/* <Ionicons name="chevron-down-outline" size={35} color={'white'} style={{ ...styles.optionName, marginTop: 2 }} /> */}
+</TouchableOpacity>)
 
   const headerRight =
     <TouchableOpacity onPress={() => setMenuOpen(true)} >
-      <Ionicons name="search-outline" size={25} color={'white'} style={{ padding: 6, borderRadius: 6 }} />
+      <Ionicons name="search-outline" size={16} color={textColor} style={{ padding: 6, borderRadius: 6 }} />
     </TouchableOpacity>
 
   return (
@@ -180,7 +202,7 @@ export default function Player() {
       <Header
         leftContent={headerLeft}
         rightContent={headerRight}
-        centerContent={undefined}
+        centerContent={headerCenter}
       />
       <TapeFeed
         clipDetailsList={clipDataList}
@@ -191,18 +213,7 @@ export default function Player() {
           setCurrrentlySelectedClip(clip)
         }}
       />
-      <SongProgressBar
-        progress={player.currentTime / player.duration} // 60% through the song
-        onSeek={(position) => {
-          player.seekTo(position * player.duration);
-        }}
-        trackColor={'white'}
-        progressColor={'red'}
-        thumbColor={'white'}
-        duration={player.duration > 0 ? player.duration : 0}
-        currentTime={player.currentTime}
-        style={{ zIndex: 100, width: '85%', position: 'absolute', marginTop: 590 }}
-      />
+      
       <PlayerControls
         onAdd={() => { }}
         onPlayChange={() =>
@@ -216,6 +227,7 @@ export default function Player() {
         heights={visualizerHeights}
         currentTime={player.currentTime}
         duration={player.duration}
+        player={player}
       />
     </View>
   );
@@ -229,8 +241,6 @@ const styles = StyleSheet.create({
     alignItems: 'center', // Centers content horizontally
   },
   optionName: {
-    color: 'white',
-    fontSize: 20,
     marginBottom: 20,
     letterSpacing: 0.5,
     padding: 6,

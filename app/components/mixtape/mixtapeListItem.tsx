@@ -1,16 +1,8 @@
 import { textColor } from '@/app/constants';
 import { StyleProp, StyleSheet, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { BoldText, Text } from '../text';
+import { ClipDetails } from './mixtape';
 import MixtapeArt from './mixtapeArt';
-
-
-export type ClipDetails = {
-    artistName: string,
-    title: string,
-    artUri: string,
-    artistId: string
-    //should add image here as well
-}
 
 type Props = {
     style?: StyleProp<ViewStyle>;
