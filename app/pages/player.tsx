@@ -1,4 +1,3 @@
-import { NativeAudioInterfaceModule } from '@/modules/native-audio-interface';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   requestRecordingPermissionsAsync,
@@ -34,34 +33,49 @@ export default function Player() {
   const nextPageAnimationValue = useSharedValue(0);
   const { textColor } = useAccentColor();
   const [playing, setPlaying] = useState(false);
-  const [clip, setClip] = useState({ streamUrl: '', title: '', artistName: '', artistId: '', imageUri: '' });
+  const [clip, setClip] = useState({ streamUrl: '', title: '', artistName: '', artistId: '', artUri: '' });
 
   //mock data
   const clipDataList = [{
     title: clip.title,
     artistName: clip.artistName,
     artistId: clip.artistId,
-    artUri: clip.imageUri
+    artUri: clip.artUri
   }, {
     title: 'Feel it still',
     artistName: 'artist 1',
     artistId: '',
-    artUri: require('../../assets/images/art.jpg')
+    artUri: 'clip.artUri'
   }, {
     title: 'Do i wanna know',
     artistName: 'artist 2',
     artistId: '',
-    artUri: require('../../assets/images/art5.jpg')
+    artUri: 'clip.artUri'
   }, {
     title: 'Another song title',
     artistName: 'artist 3',
     artistId: '',
-    artUri: require('../../assets/images/art3.jpg')
+    artUri: 'clip.artUri'
   }, {
     title: 'Band Session 11/14',
     artistName: 'artist 4',
     artistId: '',
-    artUri: require('../../assets/images/art2.jpg')
+    artUri: 'clip.artUri'
+  }, {
+    title: 'Another song title',
+    artistName: 'artist 3',
+    artistId: '',
+    artUri: 'clip.artUri'
+  }, {
+    title: 'Band Session 11/14',
+    artistName: 'artist 4',
+    artistId: '',
+    artUri: 'clip.artUri'
+  }, {
+    title: 'Band Session 11/14',
+    artistName: 'artist 4',
+    artistId: '',
+    artUri: clip.artUri
   },]
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -145,12 +159,12 @@ export default function Player() {
     const responseData = await response.json();
     console.log(responseData);
 
-    setClip({...responseData.clipData, imageUri: responseData.imageUrl});
+    setClip({...responseData.clipData, artUri: responseData.imageUrl});
     console.log(responseData.streamUrl);
     const localUri = await download(responseData.streamUrl);
     console.log('local uri: ' + new URL(localUri).pathname);
 
-    NativeAudioInterfaceModule.playAudioInSync([new URL(localUri).pathname]);
+    // NativeAudioInterfaceModule.playAudioInSync([new URL(localUri).pathname]);
     // player.replace(localUri);
   }
 
@@ -231,6 +245,7 @@ const headerCenter =
         currentTime={player.currentTime}
         duration={player.duration}
         player={player}
+        clip={clip}
       />
     </View>
   );

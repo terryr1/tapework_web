@@ -3,6 +3,7 @@ import Color from 'color';
 import { StyleProp, StyleSheet, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { getLuminance } from '../constants';
 import { useAccentColor } from './ColorContext';
+import { ClipDetails } from './mixtape/mixtape';
 import SongProgressBar from './progressBar';
 import { BoldText, Text } from './text';
 
@@ -24,7 +25,8 @@ type Props = {
     heights: Array<number>,
     currentTime: number,
     duration: number,
-    player: Player
+    player: Player,
+    clip: ClipDetails
 };
 
 const recorderColor = '#FF2400' //#FC3158;
@@ -60,8 +62,8 @@ export default function PlayerControls(props: Props) {
                 style={{ zIndex: 100, marginLeft: '7.5%', width: '85%', position: 'absolute', marginTop: 100 }}
             />
             <View style={styles.songContainer}>
-                <BoldText style={{...styles.songName, color: textColor}} numberOfLines={1}>{'Tetst title name'}</BoldText>
-                <Text style={{...styles.artistName, color: Color(textColor).alpha(0.75).string()}} numberOfLines={1}>{'Test artist name'}</Text>
+                <BoldText style={{...styles.songName, color: textColor}} numberOfLines={1}>{props.clip.title}</BoldText>
+                <Text style={{...styles.artistName, color: Color(textColor).alpha(0.75).string()}} numberOfLines={1}>{[props.clip.artistName]}</Text>
             </View>
             <View style={styles.controlContainer}>
                 <View style={styles.controls}>
@@ -122,7 +124,7 @@ const styles = StyleSheet.create({
     songName: {
         fontSize: 20,
         fontWeight: '500',
-        marginLeft: '1%',
+        marginLeft: '5%',
         marginTop: '5%',
         textAlign: 'left',
         // maxWidth: '90%', // keep it from overflowing horizontally
@@ -132,7 +134,7 @@ const styles = StyleSheet.create({
     artistName: {
         fontSize: 16,
         fontWeight: '400',
-        marginLeft: '1%',
+        marginLeft: '5%',
         marginTop: '2%',
         textAlign: 'left',
         // marginTop: 5,

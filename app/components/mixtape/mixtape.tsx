@@ -33,7 +33,7 @@ export default function Mixtape(props: Props) {
                 style={{ zIndex: 10, }}
             />
             <View style={[styles.reelAbsolute,]}>
-                <Reel size={50} isPlaying={props.isPlaying} speed="left" />
+                <Reel size={100 * props.widthPercentage} isPlaying={props.isPlaying} speed="left" />
             </View>
 
         </TouchableOpacity>
@@ -48,7 +48,7 @@ const styles = StyleSheet.create({
     reelAbsolute: {
         position: 'absolute',
         zIndex: 40,
-        top: '30%',
-        left: '30%'
+        marginTop: 125,
+        marginLeft: 125
     },
 });
