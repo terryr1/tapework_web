@@ -34,14 +34,14 @@ export default function Player() {
   const nextPageAnimationValue = useSharedValue(0);
   const { textColor } = useAccentColor();
   const [playing, setPlaying] = useState(false);
-  const [clip, setClip] = useState({ streamUrl: '', title: '', artistName: '', artistId: '' });
+  const [clip, setClip] = useState({ streamUrl: '', title: '', artistName: '', artistId: '', imageUri: '' });
 
   //mock data
   const clipDataList = [{
     title: clip.title,
     artistName: clip.artistName,
     artistId: clip.artistId,
-    artUri: require('../../assets/images/art4.jpg')
+    artUri: clip.imageUri
   }, {
     title: 'Feel it still',
     artistName: 'artist 1',
@@ -142,9 +142,10 @@ export default function Player() {
         "Authorization": `Bearer ${idToken}`,
       },
     });
-    console.log(response);
     const responseData = await response.json();
-    setClip(responseData.clipData);
+    console.log(responseData);
+
+    setClip({...responseData.clipData, imageUri: responseData.imageUrl});
     console.log(responseData.streamUrl);
     const localUri = await download(responseData.streamUrl);
     console.log('local uri: ' + new URL(localUri).pathname);
@@ -154,9 +155,9 @@ export default function Player() {
   }
 
   useEffect(() => {
-    // console.log('updating accent color');
+    console.log('updating accent color');
     updateAccentColor(clipDataList[0].artUri);
-  }, [currentlySelectedClip])
+  }, [clip])
 
   //test api call
   useEffect(() => {
@@ -196,6 +197,8 @@ const headerCenter =
     <TouchableOpacity onPress={() => setMenuOpen(true)} >
       <Ionicons name="search-outline" size={16} color={textColor} style={{ padding: 6, borderRadius: 6 }} />
     </TouchableOpacity>
+
+  console.log('art uri: ' + clipDataList[0].artUri);
 
   return (
     <View style={styles.container}>

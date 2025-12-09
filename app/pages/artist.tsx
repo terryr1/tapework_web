@@ -124,8 +124,6 @@ export default function Player(props) {
 
     //test api call
     useEffect(() => {
-        console.log('calling get upload signed url');
-
         if (user) {
             const getClips = async () => {
                 const idToken = await user.getIdToken();

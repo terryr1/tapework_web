@@ -1,4 +1,4 @@
-import { ImageSourcePropType, StyleProp, StyleSheet, TouchableOpacity, View, ViewStyle } from 'react-native';
+import { StyleProp, StyleSheet, TouchableOpacity, View, ViewStyle } from 'react-native';
 import MixtapeArt from './mixtapeArt';
 import { Reel } from './reel';
 
@@ -6,7 +6,7 @@ import { Reel } from './reel';
 export type ClipDetails = {
     artistName: string,
     title: string,
-    artUri: ImageSourcePropType,
+    artUri: string,
     artistId: string
     //should add image here as well
 }

@@ -1,9 +1,11 @@
 import * as AuthSession from 'expo-auth-session';
 import * as Google from "expo-auth-session/providers/google";
+import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithCredential, User } from "firebase/auth";
 import React, { useEffect, useState } from "react";
 import {
+    Alert,
     StyleSheet,
     TextInput,
     TouchableOpacity,
@@ -11,6 +13,7 @@ import {
 } from "react-native";
 import { Text } from '../components/text';
 import { textColor } from '../constants';
+
 
 // Endpoint
 export default function Auth() {
@@ -21,6 +24,91 @@ export default function Auth() {
     const [name, setName] = useState('');
     const [handle, setHandle] = useState('');
     const router = useRouter();
+    const [image, setImage] = useState<string | null>(null);
+
+    const pickImage = async () => {
+        // No permissions request is necessary for launching the image library.
+        // Manually request permissions for videos on iOS when `allowsEditing` is set to `false`
+        // and `videoExportPreset` is `'Passthrough'` (the default), ideally before launching the picker
+        // so the app users aren't surprised by a system dialog after picking a video.
+        // See "Invoke permissions for videos" sub section for more details.
+        const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+        if (!permissionResult.granted) {
+            Alert.alert('Permission required', 'Permission to access the media library is required.');
+            return;
+        }
+
+        let result = await ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ['images', 'videos'],
+            allowsEditing: true,
+            aspect: [4, 3],
+            quality: 1,
+        });
+
+        const getExtension = (asset: ImagePicker.ImagePickerAsset) => {
+            const uri = asset.uri;
+            const parts = uri.split(".");
+            return parts[parts.length - 1]; // "jpg", "png", etc.
+        }
+
+
+        const id = Date.now().toString();
+        const fileExt = getExtension(result.assets[0]);
+        const fileName = `${id}.${fileExt}`;
+
+        if (!result.canceled) {
+            setImage(result.assets[0].uri);
+        }
+
+        const imageUri = result.assets[0].uri;
+        const response = await fetch(imageUri);
+        const blob = await response.blob();
+
+        const getUploadUrl = async () => {
+            const idToken = await auth.currentUser?.getIdToken();
+            console.log(idToken);
+
+            const response = await fetch("https://tapework-6sddqqy7.uc.gateway.dev/get-upload-url", {
+                method: "POST",
+                headers: {
+                    "Authorization": `Bearer ${idToken}`,
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ fileName: fileName, mediaType: 'image' })
+            });
+            return response;
+        }
+
+        getUploadUrl()
+            .then(async response => {
+                const data = await response.json(); // <-- Parse the JSON body
+                console.log("Upload URL:", data.uploadUrl);
+
+                try {
+                    if (!data.uploadUrl) {
+                        throw new Error('no upload url');
+                    }
+
+                    console.log('startng upload');
+                    // const arrayBuffer = await file.arrayBuffer();
+                    // console.log(arrayBuffer);
+
+                    const response = await fetch(data.uploadUrl, {
+                        method: 'PUT',
+                        body: blob,
+                        headers: {
+                            "content-type": 'application/octet-stream',
+                        },
+                    });
+
+                    console.log('finished upload');
+                } catch (error) {
+                    console.log(error);
+                }
+            })
+            .catch(error => console.error(error));
+    };
 
     const [request, response, googlePromptAsync] = AuthSession.useAuthRequest(
         {
@@ -59,7 +147,7 @@ export default function Auth() {
             },
             body: JSON.stringify({ name, handle })
         }).then(() => router.navigate('/pages/player'))
-        .catch((error) => console.log(error));
+            .catch((error) => console.log(error));
     }
 
     const auth = getAuth();
@@ -157,6 +245,15 @@ export default function Auth() {
                             <TextInput style={{ ...styles.optionName, backgroundColor: 'rgb(40,40,40)', width: 100, borderRadius: 5 }}
                                 autoCapitalize='none'
                                 onChangeText={setName}></TextInput>
+                        </View>
+                        <View style={{
+                            flexDirection: 'row',
+                            justifyContent: 'space-between',
+                            gap: 15
+                        }}>
+                            <TouchableOpacity onPress={() => pickImage()}>
+                                <Text style={styles.optionName}>Pick profile image</Text>
+                            </TouchableOpacity>
                         </View>
                         <TouchableOpacity onPress={updateUserInfo}>
                             <Text style={styles.optionName}>Save</Text>

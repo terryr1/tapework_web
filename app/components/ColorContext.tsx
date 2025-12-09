@@ -1,12 +1,13 @@
 import Color from 'color';
 import React, { createContext, useCallback, useContext, useState } from 'react';
+import { ImageSourcePropType } from 'react-native';
 import ImageColors from 'react-native-image-colors';
 import { getLuminance } from '../constants';
 
 interface ColorContextType {
     accentColor: string;
     textColor: string;
-    updateAccentColor: (imageUri: any) => Promise<void>;
+    updateAccentColor: (imageUri: ImageSourcePropType) => Promise<void>;
 }
 
 const ColorContext = createContext<ColorContextType>({
@@ -21,6 +22,7 @@ export const ColorProvider = ({ children }: { children: React.ReactNode }) => {
     const [colorCache, setColorCache] = useState<Map<string, string>>(new Map());
 
     const updateAccentColor = useCallback(async (imageUri: any) => {
+        console.log("UPDATING ACCENT COLOR");
         const cacheKey = typeof imageUri === 'string' ? imageUri : JSON.stringify(imageUri);
 
         // Check cache first
@@ -30,6 +32,9 @@ export const ColorProvider = ({ children }: { children: React.ReactNode }) => {
         }
 
         try {
+
+            console.log(`Extracting colors from image URI: ${imageUri}`);
+
             const result = await ImageColors.getColors(imageUri, {
                 fallback: '#1a1a1a',
                 cache: true,

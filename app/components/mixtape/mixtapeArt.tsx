@@ -1,8 +1,8 @@
 import React from 'react';
-import { Dimensions, Image, ImageSourcePropType, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { Dimensions, Image, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 
 type Props = {
-    artUri: ImageSourcePropType;
+    artUri: string;
     style?: StyleProp<ViewStyle>;
     widthPercentage: number;
     grayscale: boolean;
@@ -18,7 +18,7 @@ export default function MixtapeArt(props: Props) {
     return (
         <View style={[styles.container, props.style]}>
             <Image
-                source={props.artUri}
+                source={{uri: props.artUri}}
                 style={{
                     resizeMode: "cover",
                     borderRadius: 40 * props.widthPercentage,
