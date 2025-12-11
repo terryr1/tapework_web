@@ -11,7 +11,7 @@ import {
   useAudioSampleListener
 } from 'expo-audio';
 import { File } from 'expo-file-system';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { fetch } from 'expo/fetch';
 import FFT from 'fft.js';
 import { getAuth } from 'firebase/auth';
@@ -25,17 +25,21 @@ import Animated, {
 import { useAccentColor } from '../components/ColorContext';
 import Header from '../components/header';
 import PlayerControls from '../components/playerControls';
-import SongProgressBar from '../components/progressBar';
 import TapeFeed from '../components/tapeFeed';
 import { Text } from '../components/text';
-import { getLuminance, textColor } from '../constants';
+import { textColor } from '../constants';
 
 export const FFT_SIZE = 512;
 export const GROUP_QUANTITY = 32;
 export const PLAYER_WIDTH = 250;
 const scale = Platform.OS === 'android' ? .5 : 1;
 
-export default function Player() {
+export interface RecorderProps {
+  baseCompositeId: string,
+
+}
+
+export default function Recorder(props: RecorderProps) {
 
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [recordingName, setRecordingName] = useState<string>('New recording');
@@ -47,10 +51,10 @@ export default function Player() {
   const [playing, setPlaying] = useState(false);
   const [heightSet, setHeightSet] = useState([[0, 0, 0, 0, 0, 0, 0]]);
   const router = useRouter();
+  const { clipIds } = useLocalSearchParams<{ clipIds: string }>();
 
   const auth = getAuth();
   const user = auth.currentUser;
-
 
   if (!user) {
     throw new Error("User not signed in");
@@ -203,7 +207,7 @@ export default function Player() {
           "Authorization": `Bearer ${idToken}`,
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({ fileName: `${recordingName}.m4a` })
+        body: JSON.stringify({ fileName: `${recordingName}.m4a`, mediaType: 'clip', clipIds })
       });
       return response;
     }
@@ -223,6 +227,7 @@ export default function Player() {
             body: file.readableStream(),
             headers: {
               "content-type": 'application/octet-stream',
+              'x-goog-meta-clip-ids': clipIds
             },
           });
           router.navigate('/pages/player');
@@ -269,32 +274,25 @@ export default function Player() {
         onClick={() => { }}
         onCurrentlyPlayingChanged={() => { }}
       />
-      <SongProgressBar
-        progress={player.currentTime / player.duration} // 60% through the song
-        onSeek={(position) => {
-          player.seekTo(position * player.duration);
-        }}
-        trackColor={getLuminance(accentColor) > 200 ? 'rgba(40,40,40,.75)' : 'rgba(40,40,40,.75)'}
-        progressColor={accentColor}
-        thumbColor={accentColor}
-        duration={player.duration > 0 ? player.duration : 0}
-        currentTime={player.currentTime}
-        style={{ zIndex: 100, width: '85%', position: 'absolute', marginTop: 590 }}
-      />
       <PlayerControls
-        onAdd={() => { }}
-        onPlayChange={() =>
-          setPlaying(!playing)}
+        onAdd={() => { } }
+        onPlayChange={() => setPlaying(!playing)}
         isPlaying={playing}
-        onNext={() => { }}
-        onPrev={() => { }}
+        onNext={() => { } }
+        onPrev={() => { } }
         onRecord={() => record()}
         style={{ marginBottom: 50 }}
         isRecording={recorderState.isRecording}
         heights={heightSet[0]}
         currentTime={player.currentTime}
-        duration={player.duration}
-      />
+        duration={player.duration} 
+        player={player} 
+        clip={{
+          artistName: '',
+          title: '',
+          artUri: '',
+          artistId: ''
+        }}      />
     </View>
   );
 

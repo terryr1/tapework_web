@@ -99,6 +99,7 @@ export default function Auth() {
                         body: blob,
                         headers: {
                             "content-type": 'application/octet-stream',
+                            'x-goog-meta-parent-composite-id': ''
                         },
                     });
 

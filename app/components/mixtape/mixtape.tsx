@@ -24,16 +24,34 @@ export default function Mixtape(props: Props) {
 
     console.log(`Rendering mixtape for clip: ${props.clipDetails.artUri}`);
 
+    const reelSize = 100 * props.widthPercentage;
+
     return (
         <TouchableOpacity onPress={() => props.onClick()} style={[styles.songContainer, props.style]}>
-            <MixtapeArt
-                widthPercentage={props.widthPercentage}
-                grayscale={false}
-                artUri={props.clipDetails.artUri}
-                style={{ zIndex: 10, }}
-            />
-            <View style={[styles.reelAbsolute,]}>
-                <Reel size={100 * props.widthPercentage} isPlaying={props.isPlaying} speed="left" />
+
+            <View style={styles.artWrapper}>
+                <MixtapeArt
+                    widthPercentage={props.widthPercentage}
+                    grayscale={false}
+                    artUri={props.clipDetails.artUri}
+                    style={{ zIndex: 10 }}
+                />
+
+                <View style={[
+                    styles.reelCentered,
+                    {
+                        transform: [
+                            { translateX: -reelSize / 2 },
+                            { translateY: -reelSize / 2 },
+                        ],
+                    }
+                ]}>
+                    <Reel
+                        size={reelSize}
+                        isPlaying={props.isPlaying}
+                        speed="left"
+                    />
+                </View>
             </View>
 
         </TouchableOpacity>
@@ -45,10 +63,17 @@ const styles = StyleSheet.create({
         alignItems: 'flex-start',
         zIndex: 20,
     },
-    reelAbsolute: {
+
+    artWrapper: {
+        position: 'relative',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+
+    reelCentered: {
         position: 'absolute',
+        top: '50%',
+        left: '50%',
         zIndex: 40,
-        marginTop: 125,
-        marginLeft: 125
     },
 });

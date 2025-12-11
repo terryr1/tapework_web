@@ -33,57 +33,59 @@ export default function Player() {
   const nextPageAnimationValue = useSharedValue(0);
   const { textColor } = useAccentColor();
   const [playing, setPlaying] = useState(false);
-  const [clip, setClip] = useState({ streamUrl: '', title: '', artistName: '', artistId: '', artUri: '' });
+  const [clips, setClips] = useState([{ streamUrl: '', title: '', artistName: '', artistId: '', artUri: '', id: '' }]);
 
   //mock data
-  const clipDataList = [{
-    title: clip.title,
-    artistName: clip.artistName,
-    artistId: clip.artistId,
-    artUri: clip.artUri
-  }, {
-    title: 'Feel it still',
-    artistName: 'artist 1',
-    artistId: '',
-    artUri: 'clip.artUri'
-  }, {
-    title: 'Do i wanna know',
-    artistName: 'artist 2',
-    artistId: '',
-    artUri: 'clip.artUri'
-  }, {
-    title: 'Another song title',
-    artistName: 'artist 3',
-    artistId: '',
-    artUri: 'clip.artUri'
-  }, {
-    title: 'Band Session 11/14',
-    artistName: 'artist 4',
-    artistId: '',
-    artUri: 'clip.artUri'
-  }, {
-    title: 'Another song title',
-    artistName: 'artist 3',
-    artistId: '',
-    artUri: 'clip.artUri'
-  }, {
-    title: 'Band Session 11/14',
-    artistName: 'artist 4',
-    artistId: '',
-    artUri: 'clip.artUri'
-  }, {
-    title: 'Band Session 11/14',
-    artistName: 'artist 4',
-    artistId: '',
-    artUri: clip.artUri
-  },]
+  // const clipDataList = [{
+  //   title: clips[0].title,
+  //   artistName: clips[0].artistName,
+  //   artistId: clips[0].artistId,
+  //   artUri: clips[0].artUri
+  // },
+  // {
+  //   title: 'Feel it still',
+  //   artistName: 'artist 1',
+  //   artistId: '',
+  //   artUri: clip.artUri
+  // }, {
+  //   title: 'Do i wanna know',
+  //   artistName: 'artist 2',
+  //   artistId: '',
+  //   artUri: clip.artUri
+  // }, {
+  //   title: 'Another song title',
+  //   artistName: 'artist 3',
+  //   artistId: '',
+  //   // artUri: clip.artUri
+  // }, {
+  //   title: 'Band Session 11/14',
+  //   artistName: 'artist 4',
+  //   artistId: '',
+  //   // artUri: clip.artUri
+  // }, {
+  //   title: 'Another song title',
+  //   artistName: 'artist 3',
+  //   artistId: '',
+  //   // artUri: clip.artUri
+  // }, {
+  //   title: 'Band Session 11/14',
+  //   artistName: 'artist 4',
+  //   artistId: '',
+  //   // artUri: clip.artUri
+  // }, {
+  //   title: 'Band Session 11/14',
+  //   artistName: 'artist 4',
+  //   artistId: '',
+  //   // artUri: clip.artUri
+  // },
+  // ]
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [visualizerHeights, setVisualizerHeights] = useState([0, 0, 0, 0, 0, 0, 0]);
   const [selectedFeed, setSelectedFeed] = useState('discover');
   const router = useRouter();
   const { accentColor, updateAccentColor } = useAccentColor();
-  const [currentlySelectedClip, setCurrrentlySelectedClip] = useState<ClipDetails>(clipDataList[0]);
+  const [currentlySelectedClip, setCurrrentlySelectedClip] = useState<ClipDetails>(clips[0]);
 
   const auth = getAuth();
   const user = auth.currentUser;
@@ -126,9 +128,7 @@ export default function Player() {
 
   const navigateToNewPage = async (page: string, props) => {
     const navigateAction = () => {
-      router.navigate({
-        pathname: `/pages/${page}`, params: props
-      });
+
     };
     nextPageAnimationValue.value = withTiming(0, { duration: 500, easing: Easing.cubic }, () => {
       scheduleOnRN(navigateAction);
@@ -138,7 +138,7 @@ export default function Player() {
   const download = async (url: string) => {
     const localDirectory = new Directory(Paths.cache, `clips/${Date.now()}`);
 
-    if(!localDirectory.exists){
+    if (!localDirectory.exists) {
       localDirectory.create();
     }
 
@@ -148,7 +148,9 @@ export default function Player() {
 
   const getRandomClipUrl = async () => {
     const idToken = await user.getIdToken();
-    console.log(idToken);
+    // console.log(idToken);
+
+    console.log('STArtinGF REQUEST FOR RANDOM CLIP')
 
     const response = await fetch("https://tapework-6sddqqy7.uc.gateway.dev/get-random-clip-url", {
       method: "GET",
@@ -157,9 +159,12 @@ export default function Player() {
       },
     });
     const responseData = await response.json();
+
+    console.log('ENDING REQUEST FOR RANDOM CLIP')
+
     console.log(responseData);
 
-    setClip({...responseData.clipData, artUri: responseData.imageUrl});
+    setClips(responseData.clipData.map(clip => ({ ...clip, artUri: clip.imageUrl })));
     console.log(responseData.streamUrl);
     const localUri = await download(responseData.streamUrl);
     console.log('local uri: ' + new URL(localUri).pathname);
@@ -169,9 +174,9 @@ export default function Player() {
   }
 
   useEffect(() => {
-    console.log('updating accent color');
-    updateAccentColor(clipDataList[0].artUri);
-  }, [clip])
+    console.log(clips);
+    updateAccentColor(clips[0].artUri);
+  }, [clips])
 
   //test api call
   useEffect(() => {
@@ -197,22 +202,22 @@ export default function Player() {
   }
 
   const headerLeft =
-  <TouchableOpacity onPress={() => setMenuOpen(true)} >
-  <Ionicons name="chevron-down" size={16} color={textColor} style={{ padding: 6, borderRadius: 6 }} />
-</TouchableOpacity>
+    <TouchableOpacity onPress={() => setMenuOpen(true)} >
+      <Ionicons name="chevron-down" size={16} color={textColor} style={{ padding: 6, borderRadius: 6 }} />
+    </TouchableOpacity>
 
-const headerCenter =
-(<TouchableOpacity onPress={() => setSelectedFeed('discover')} style={{ flexDirection: 'row', alignItems: 'center' }}>
-  <BoldText style={{...styles.optionName, fontSize: 16, color: textColor}}>Feed</BoldText>
-  {/* <Ionicons name="chevron-down-outline" size={35} color={'white'} style={{ ...styles.optionName, marginTop: 2 }} /> */}
-</TouchableOpacity>)
+  const headerCenter =
+    (<TouchableOpacity onPress={() => setSelectedFeed('discover')} style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <BoldText style={{ ...styles.optionName, fontSize: 16, color: textColor }}>Feed</BoldText>
+      {/* <Ionicons name="chevron-down-outline" size={35} color={'white'} style={{ ...styles.optionName, marginTop: 2 }} /> */}
+    </TouchableOpacity>)
 
   const headerRight =
     <TouchableOpacity onPress={() => setMenuOpen(true)} >
       <Ionicons name="search-outline" size={16} color={textColor} style={{ padding: 6, borderRadius: 6 }} />
     </TouchableOpacity>
 
-  console.log('art uri: ' + clipDataList[0].artUri);
+  // console.log('art uri: ' + clipDataList[0].artUri);
 
   return (
     <View style={styles.container}>
@@ -222,15 +227,17 @@ const headerCenter =
         centerContent={headerCenter}
       />
       <TapeFeed
-        clipDetailsList={clipDataList}
+        clipDetailsList={clips}
         isPlaying={playing}
-        onClick={(clip: ClipDetails) => navigateToNewPage('artist', { artistId: clip.artistId })}
+        onClick={(clip: ClipDetails) => router.navigate({
+          pathname: `/pages/artist`, params: { artistId: clip.artistId }
+        })}
         onCurrentlyPlayingChanged={(clip: ClipDetails) => {
           console.log('updating selected clip');
           setCurrrentlySelectedClip(clip)
         }}
       />
-      
+
       <PlayerControls
         onAdd={() => { }}
         onPlayChange={() =>
@@ -238,14 +245,16 @@ const headerCenter =
         isPlaying={playing}
         onNext={getRandomClipUrl}
         onPrev={() => { }}
-        onRecord={() => navigateToNewPage('recorder', {})}
+        onRecord={() => router.navigate({
+          pathname: `/pages/recorder`, params: { clipIds: clips.map((clip) => clip.id) }
+        })}
         style={{ marginBottom: 50 }}
         isRecording={false}
         heights={visualizerHeights}
         currentTime={player.currentTime}
         duration={player.duration}
         player={player}
-        clip={clip}
+        clip={clips[0]}
       />
     </View>
   );
