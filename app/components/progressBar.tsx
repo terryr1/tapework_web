@@ -48,7 +48,7 @@ export default function SongProgressBar(props: Props) {
         setDragProgress(finalProgress);
         setIsDragging(false);
         if (props.onSeek) {
-          props.onSeek(finalProgress);
+          props.onSeek(finalProgress * props.duration);
         }
       },
     })

@@ -1,5 +1,8 @@
+import { useAudioPlayer } from '@/hooks/use-audio-player';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Color from 'color';
+import { Directory, File, Paths } from 'expo-file-system';
+import { useEffect, useState } from 'react';
 import { StyleProp, StyleSheet, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { getLuminance } from '../constants';
 import { useAccentColor } from './ColorContext';
@@ -26,7 +29,7 @@ type Props = {
     currentTime: number,
     duration: number,
     player: Player,
-    clip: ClipDetails
+    clips: ClipDetails[]
 };
 
 const recorderColor = '#FF2400' //#FC3158;
@@ -34,11 +37,48 @@ const recorderColor = '#FF2400' //#FC3158;
 //FC3D39
 export default function PlayerControls(props: Props) {
     const { accentColor, updateAccentColor, textColor } = useAccentColor();
+    const [clipLocalUris, setClipLocalUris] = useState<string[]>([]);
 
-    const buttonColor = getLuminance(accentColor) > 150 ? 'rgb(0,0,0,.75)' : 'rgb(255,255,255,.75)';
-    const playColor = getLuminance(accentColor) > 150 ? 'rgb(0,0,0)' : 'rgb(255,255,255)';
+    const buttonColor = getLuminance(accentColor) > 100 ? 'rgb(0,0,0,1)' : 'rgb(255,255,255,.75)';
+    const playColor = getLuminance(accentColor) > 100 ? 'rgb(0,0,0)' : 'rgb(255,255,255)';
+    const player = useAudioPlayer();
 
-    const player = props.player;
+
+    const download = async (url: string) => {
+        const localDirectory = new Directory(Paths.cache, `clips/${Date.now()}`);
+
+        if (!localDirectory.exists) {
+            localDirectory.create();
+        }
+
+        const result = await File.downloadFileAsync(url, localDirectory);
+        return result.uri
+    };
+
+    const play = async () => {
+        console.log('clip uris');
+        console.log(clipLocalUris);
+        player.currentTime > 0 ? await player.resume() : await player.play(clipLocalUris.map(localUri => new URL(localUri).pathname));
+    }
+
+    useEffect(() => {
+
+        const playComposite = async () => {
+            const localUris = [];
+            console.log('IN PLAZY')
+            console.log(props.clips.length);
+
+            for (let i = 0; i < props.clips.length; i++) {
+                console.log('adding before')
+                localUris.push(await download(props.clips[i].streamUrl));
+                console.log('adding ')
+            }
+            setClipLocalUris(localUris);
+        }
+
+        playComposite();
+
+    }, [props.clips])
 
     return (
         <View style={[styles.container, props.style]}>
@@ -50,8 +90,9 @@ export default function PlayerControls(props: Props) {
             /> */}
             <SongProgressBar
                 progress={player.currentTime / player.duration} // 60% through the song
-                onSeek={(position) => {
-                    player.seekTo(position * player.duration);
+                onSeek={async (time) => {
+                    console.log('time: ' + time);
+                    await player.seekTo(time);
                 }}
                 textColor={buttonColor}
                 trackColor={buttonColor}
@@ -62,8 +103,10 @@ export default function PlayerControls(props: Props) {
                 style={{ zIndex: 100, marginLeft: '7.5%', width: '85%', position: 'absolute', marginTop: 100 }}
             />
             <View style={styles.songContainer}>
-                <BoldText style={{...styles.songName, color: textColor}} numberOfLines={1}>{props.clip.title}</BoldText>
-                <Text style={{...styles.artistName, color: Color(textColor).alpha(0.75).string()}} numberOfLines={1}>{[props.clip.artistName]}</Text>
+                <View style={styles.songTextWrapper}>
+                    <BoldText style={{ ...styles.songName, color: textColor }} numberOfLines={1}>{props.clips[0].title}</BoldText>
+                    <Text style={{ ...styles.artistName, color: Color(textColor).alpha(0.75).string() }} numberOfLines={1}>{[props.clips[0].artistName]}</Text>
+                </View>
             </View>
             <View style={styles.controlContainer}>
                 <View style={styles.controls}>
@@ -73,17 +116,17 @@ export default function PlayerControls(props: Props) {
                         </View>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={() => props.onPrev()}>
-                        <Ionicons name="play-skip-back-circle" size={42} color={buttonColor} />
+                        <Ionicons name="play-skip-back" size={30} color={buttonColor} />
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={() => props.onPlayChange()}>
-                        {props.isPlaying ? (<Ionicons name="pause-circle" size={75} color={playColor} />) :
+                    <TouchableOpacity onPress={async () => { player.isPlaying ? await player.pause() : await play() }}>
+                        {player.isPlaying ? (<Ionicons name="pause-circle" size={75} color={playColor} />) :
                             (<Ionicons name="play-circle" size={75} color={playColor} />)}
                     </TouchableOpacity>
                     <TouchableOpacity onPress={() => props.onNext()}>
-                        <Ionicons name="play-skip-forward-circle" size={42} color={buttonColor} />
+                        <Ionicons name="play-skip-forward" size={30} color={buttonColor} />
                     </TouchableOpacity>
                     <TouchableOpacity onPress={() => props.onAdd()}>
-                        <Ionicons name="add-circle" size={42} color={buttonColor} />
+                        <Ionicons name="add" size={35} color={buttonColor} />
                     </TouchableOpacity>
                 </View>
             </View>
@@ -109,10 +152,14 @@ const styles = StyleSheet.create({
         marginBottom: 0
     },
     songContainer: {
-        alignItems: 'flex-start',
+        alignItems: 'center',
         zIndex: 20,
-        marginLeft: '5%',
+        // marginLeft: '5%',
         marginBottom: '20%'
+    },
+    songTextWrapper: {
+        width: '85%',
+        alignItems: 'flex-start',
     },
     recorderButton: {
         width: 42,
@@ -122,11 +169,12 @@ const styles = StyleSheet.create({
         justifyContent: 'center'
     },
     songName: {
-        fontSize: 20,
+        fontSize: 24,
         fontWeight: '500',
-        marginLeft: '5%',
+        marginLeft: '0%',
         marginTop: '5%',
         textAlign: 'left',
+        letterSpacing: -0.5,
         // maxWidth: '90%', // keep it from overflowing horizontally
         // // backgroundColor: 'yellow',
         // borderRadius: 5,
@@ -134,9 +182,10 @@ const styles = StyleSheet.create({
     artistName: {
         fontSize: 16,
         fontWeight: '400',
-        marginLeft: '5%',
+        marginLeft: '0%',
         marginTop: '2%',
         textAlign: 'left',
+        letterSpacing: .3
         // marginTop: 5,
         // zIndex: 5,
         // backgroundColor: 'red',

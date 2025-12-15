@@ -1,4 +1,3 @@
-import Color from 'color';
 import React, { createContext, useCallback, useContext, useState } from 'react';
 import { ImageSourcePropType } from 'react-native';
 import ImageColors from 'react-native-image-colors';
@@ -46,16 +45,16 @@ export const ColorProvider = ({ children }: { children: React.ReactNode }) => {
             if (result.platform === 'android') {
                 dominantColor = result.dominant;
             } else if (result.platform === 'ios') {
-                dominantColor = getLuminance(result.background) > getLuminance(result.primary) ? result.background : result.primary;
+                dominantColor = getLuminance(result.background) > getLuminance(result.primary) ? result.detail : result.detail;
             }
 
-            const vibrantColor = Color(dominantColor as string).saturate(0).hex();
+            const vibrantColor = 'black' // Color(dominantColor as string).saturate(0).hex();
             console.log(vibrantColor);
 
             // Update cache
             setColorCache(prev => new Map(prev).set(cacheKey, vibrantColor));
             setAccentColor(vibrantColor);
-            setTextColor(getLuminance(vibrantColor) > 150 ? 'black' : 'white');
+            setTextColor(getLuminance(vibrantColor) > 100 ? 'black' : 'white');
         } catch (error) {
             console.error('Error extracting color:', error);
             setAccentColor('#1a1a1a');

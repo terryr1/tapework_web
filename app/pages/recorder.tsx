@@ -42,7 +42,7 @@ export interface RecorderProps {
 export default function Recorder(props: RecorderProps) {
 
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const [recordingName, setRecordingName] = useState<string>('New recording');
+  const [recordingName, setRecordingName] = useState<string>('New recording 4');
   const [audioUri, setAudioUri] = useState('');
   const recorderState = useAudioRecorderState(audioRecorder);
   const player = useAudioPlayer('');
@@ -65,28 +65,15 @@ export default function Recorder(props: RecorderProps) {
     title: 'New recording',
     artistName: 'Terry',
     artistId: 'none',
-    artUri: require('../../assets/images/art3.jpg')
+    artUri: require('../../assets/images/art3.jpg'),
+    streamUrl: ''
   }, {
     title: 'Feel it still',
     artistName: 'artist 1',
     artistId: '',
-    artUri: require('../../assets/images/art.jpg')
-  }, {
-    title: 'Do i wanna know',
-    artistName: 'artist 2',
-    artistId: '',
-    artUri: require('../../assets/images/art5.jpg')
-  }, {
-    title: 'Another song title',
-    artistName: 'artist 3',
-    artistId: '',
-    artUri: require('../../assets/images/art2.jpg')
-  }, {
-    title: 'Band Session 11/14',
-    artistName: 'artist 4',
-    artistId: '',
-    artUri: require('../../assets/images/art2.jpg')
-  },]
+    artUri: require('../../assets/images/art.jpg'),
+    streamUrl: ''
+  }]
 
   const record = async () => {
     console.log('record clicked');
@@ -287,12 +274,7 @@ export default function Recorder(props: RecorderProps) {
         currentTime={player.currentTime}
         duration={player.duration} 
         player={player} 
-        clip={{
-          artistName: '',
-          title: '',
-          artUri: '',
-          artistId: ''
-        }}      />
+        clips={clipDataList}      />
     </View>
   );
 

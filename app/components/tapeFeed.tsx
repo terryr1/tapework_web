@@ -1,8 +1,7 @@
-import React, { ReactNode } from 'react';
-import { Dimensions, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import React from 'react';
+import { Dimensions, ImageBackground, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import Mixtape, { ClipDetails } from '../components/mixtape/mixtape';
 import { useAccentColor } from './ColorContext';
-import MixtapeArt from './mixtape/mixtapeArt';
 
 type Props = {
     style?: StyleProp<ViewStyle>;
@@ -19,64 +18,84 @@ export default function TapeFeed(props: Props) {
     const screenHeight = Dimensions.get('window').height;
     const { accentColor } = useAccentColor();
 
-    const section1: ReactNode[] = [];
-    props.clipDetailsList.forEach((clipDetails, index) => {
-        console.log('adding');
-        if (index % 2 === 1 || index === 0) return;
-        section1.push(
-            <MixtapeArt
-                widthPercentage={.15}
-                grayscale={false}
-                artUri={clipDetails.artUri}
-                style={{ zIndex: 10, paddingVertical: 5, paddingLeft: 20 }} />
-        );
-    });
+    // const section1: ReactNode[] = [];
+    // props.clipDetailsList.forEach((clipDetails, index) => {
+    //     console.log('adding');
+    //     if (index % 2 === 1 || index === 0) return;
+    //     section1.push(
+    //         <MixtapeArt
+    //             widthPercentage={.15}
+    //             grayscale={false}
+    //             artUri={clipDetails.artUri}
+    //             style={{ zIndex: 10, paddingVertical: 5, paddingLeft: 20 }} />
+    //     );
+    // });
 
-    console.log('section1: ' + section1);
+    // console.log('section1: ' + section1);
 
-    const section2: ReactNode[] = []
-    props.clipDetailsList.forEach((clipDetails, index) => {
-        if (index % 2 === 0) return;
-        section2.push(
-            <MixtapeArt
-                widthPercentage={.15}
-                grayscale={false}
-                artUri={clipDetails.artUri}
-                style={{ zIndex: 10, paddingHorizontal: 5, paddingTop: 20}} />
-        );
-    });
+    // const section2: ReactNode[] = []
+    // props.clipDetailsList.forEach((clipDetails, index) => {
+    //     if (index % 2 === 0) return;
+    //     section2.push(
+    //         <MixtapeArt
+    //             widthPercentage={.15}
+    //             grayscale={false}
+    //             artUri={clipDetails.artUri}
+    //             style={{ zIndex: 10, paddingHorizontal: 5, paddingTop: 20 }} />
+    //     );
+    // });
 
-    const grid1 = (clips: ReactNode[]) => {
-        return (<View>
-            <Mixtape
-                widthPercentage={.85}
-                clipDetails={props.clipDetailsList[0]}
-                style={{ flex: 1 }}
-                onClick={() => props.onClick()}
-                isPlaying={props.isPlaying} />
-        </View>)
-    };
+    // const grid1 = (clips: ReactNode[]) => {
+    //     return (<View>
+    //         <Mixtape
+    //             widthPercentage={.85}
+    //             clipDetails={props.clipDetailsList[0]}
+    //             style={{ flex: 1 }}
+    //             onClick={() => props.onClick()}
+    //             isPlaying={props.isPlaying} />
+    //     </View>)
+    // };
 
     return (
         <View style={[styles.container, props.style]}>
-            <View style={{ flexDirection: 'column' }}>
-                <View style={{ flexDirection: 'row', marginHorizontal: 20 }}>
-                    <View style={{ flexDirection: 'column'}}>
+            <ImageBackground source={{ uri: props.clipDetailsList[0].artUri }} // ➡️ Use 'source' prop for the image URI
+                style={{
+                    position: 'absolute',
+                    width: '100%',
+                    height: 1000,
+                    marginTop: -250,
+                }}>
+                <View
+                    style={{
+                        flex: 1, // Ensures the overlay fills the ImageBackground area
+                        backgroundColor: 'rgba(0,0,0,.8)', // Set the transparent color here
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                    }}
+                ></View>
+            </ImageBackground>
+
+            <Mixtape
+                widthPercentage={.85}
+                clipDetailsList={props.clipDetailsList}
+                style={{ marginHorizontal: 30 }}
+                onClick={() => props.onClick()}
+                isPlaying={props.isPlaying} />
+
+            {/* <View style={{ flexDirection: 'column' }}>
+                <View style={{ flexDirection: 'row', marginHorizontal: 30, gap: 20, flexWrap: 'wrap', marginBottom: 20 }}>
+                    {section2}
+                </View>
+                <View style={{ flexDirection: 'row', marginHorizontal: props.clipDetailsList.length <= 1 ? 30 : 20 }}>
+                    <View style={{ flexDirection: 'column' }}>
                         <Mixtape
-                            widthPercentage={props.clipDetailsList.length == 1 ? .9 : .65}
-                            clipDetails={props.clipDetailsList[0]}
-                            style={{}}
-                            onClick={() => props.onClick()}
-                            isPlaying={props.isPlaying} />
+                           
                     </View>
-                    <View style={{ flexDirection: 'column', gap: 20, flexWrap: 'wrap'}}>
+                    <View style={{ flexDirection: 'column', gap: 20, flexWrap: 'wrap' }}>
                         {section1}
                     </View>
                 </View>
-                <View style={{ flexDirection: 'row', marginHorizontal: 20, gap: 20, flexWrap: 'wrap'}}>
-                    {section2}
-                </View>
-            </View>
+            </View> */}
 
         </View>
     );

@@ -1,12 +1,7 @@
+import { useAudioPlayer } from '@/hooks/use-audio-player';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {
-  requestRecordingPermissionsAsync,
-  useAudioPlayer,
-  useAudioSampleListener
-} from 'expo-audio';
-import { Directory, File, Paths } from 'expo-file-system';
+import { requestRecordingPermissionsAsync } from 'expo-audio';
 import { useRouter } from 'expo-router';
-import FFT from 'fft.js';
 import { getAuth } from "firebase/auth";
 import { useEffect, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
@@ -29,7 +24,7 @@ export const PLAYER_WIDTH = 250;
 const scale = .5;//Platform.OS === 'android' ? .5 : 1;
 
 export default function Player() {
-  const player = useAudioPlayer('');
+  const player = useAudioPlayer();
   const nextPageAnimationValue = useSharedValue(0);
   const { textColor } = useAccentColor();
   const [playing, setPlaying] = useState(false);
@@ -96,35 +91,35 @@ export default function Player() {
   }
 
   //we can refactor the audio player stuff to be in its own class 
-  useAudioSampleListener(player, (sample) => {
-    // Use sample.channels array for audio visualization
+  // useAudioSampleListener(player, (sample) => {
+  //   // Use sample.channels array for audio visualization
 
-    if (player.playing) {
-      const frames = sample.channels[0].frames;
+  //   if (player.playing) {
+  //     const frames = sample.channels[0].frames;
 
-      const fft = new FFT(1024); // window size
-      const input = new Array(1024).fill(0);
-      const output = new Array(1024).fill(0);
+  //     const fft = new FFT(1024); // window size
+  //     const input = new Array(1024).fill(0);
+  //     const output = new Array(1024).fill(0);
 
-      // each frame:
-      for (let i = 0; i < 1024; i++) input[i] = frames[i] || 0;
+  //     // each frame:
+  //     for (let i = 0; i < 1024; i++) input[i] = frames[i] || 0;
 
-      fft.realTransform(output, input);
-      fft.completeSpectrum(output);
+  //     fft.realTransform(output, input);
+  //     fft.completeSpectrum(output);
 
-      // compute magnitude
-      const magnitudes = output.slice(0, output.length / 2).map(v => Math.abs(v));
-      const bass = magnitudes.slice(0, 80);
-      const mid = magnitudes.slice(80, 400);
-      const treble = magnitudes.slice(400, 512);
+  //     // compute magnitude
+  //     const magnitudes = output.slice(0, output.length / 2).map(v => Math.abs(v));
+  //     const bass = magnitudes.slice(0, 80);
+  //     const mid = magnitudes.slice(80, 400);
+  //     const treble = magnitudes.slice(400, 512);
 
-      const avg = (arr: Array<number>) => {
-        return arr.reduce((a, b) => a + b, 0) / arr.length;
-      }
+  //     const avg = (arr: Array<number>) => {
+  //       return arr.reduce((a, b) => a + b, 0) / arr.length;
+  //     }
 
-      setVisualizerHeights([0, 0, Math.min(5 * scale * avg(bass), 30), Math.min(5 * scale * avg(mid), 30), Math.min(15 * scale * avg(treble), 30), 0, 0]);
-    }
-  });
+  //     setVisualizerHeights([0, 0, Math.min(5 * scale * avg(bass), 30), Math.min(5 * scale * avg(mid), 30), Math.min(15 * scale * avg(treble), 30), 0, 0]);
+  //   }
+  // });
 
   const navigateToNewPage = async (page: string, props) => {
     const navigateAction = () => {
@@ -134,17 +129,6 @@ export default function Player() {
       scheduleOnRN(navigateAction);
     });
   }
-
-  const download = async (url: string) => {
-    const localDirectory = new Directory(Paths.cache, `clips/${Date.now()}`);
-
-    if (!localDirectory.exists) {
-      localDirectory.create();
-    }
-
-    const result = await File.downloadFileAsync(url, localDirectory);
-    return result.uri//new URL(result.uri).pathname;
-  };
 
   const getRandomClipUrl = async () => {
     const idToken = await user.getIdToken();
@@ -166,10 +150,7 @@ export default function Player() {
 
     setClips(responseData.clipData.map(clip => ({ ...clip, artUri: clip.imageUrl })));
     console.log(responseData.streamUrl);
-    const localUri = await download(responseData.streamUrl);
-    console.log('local uri: ' + new URL(localUri).pathname);
-
-    // NativeAudioInterfaceModule.playAudioInSync([new URL(localUri).pathname]);
+    
     // player.replace(localUri);
   }
 
@@ -229,6 +210,7 @@ export default function Player() {
       <TapeFeed
         clipDetailsList={clips}
         isPlaying={playing}
+        style={{marginBottom: 20}}
         onClick={(clip: ClipDetails) => router.navigate({
           pathname: `/pages/artist`, params: { artistId: clip.artistId }
         })}
@@ -254,7 +236,7 @@ export default function Player() {
         currentTime={player.currentTime}
         duration={player.duration}
         player={player}
-        clip={clips[0]}
+        clips={clips}
       />
     </View>
   );

@@ -7,14 +7,14 @@ export type ClipDetails = {
     artistName: string,
     title: string,
     artUri: string,
-    artistId: string
-    //should add image here as well
+    artistId: string,
+    streamUrl: string
 }
 
 type Props = {
     style?: StyleProp<ViewStyle>;
     widthPercentage: number;
-    clipDetails: ClipDetails;
+    clipDetailsList: ClipDetails[];
     onClick: Function;
     isPlaying: boolean;
 };
@@ -22,7 +22,6 @@ type Props = {
 
 export default function Mixtape(props: Props) {
 
-    console.log(`Rendering mixtape for clip: ${props.clipDetails.artUri}`);
 
     const reelSize = 100 * props.widthPercentage;
 
@@ -33,7 +32,7 @@ export default function Mixtape(props: Props) {
                 <MixtapeArt
                     widthPercentage={props.widthPercentage}
                     grayscale={false}
-                    artUri={props.clipDetails.artUri}
+                    artUris={props.clipDetailsList.map(clip => clip.artUri)}
                     style={{ zIndex: 10 }}
                 />
 

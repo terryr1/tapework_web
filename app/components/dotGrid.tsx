@@ -1,10 +1,10 @@
 import {
-    Canvas,
-    PaintStyle,
-    Path,
-    Skia,
-    TileMode,
-    vec
+  Canvas,
+  PaintStyle,
+  Path,
+  Skia,
+  TileMode,
+  vec
 } from "@shopify/react-native-skia";
 import React from "react";
 import { Dimensions, StyleProp, StyleSheet, View, ViewStyle } from "react-native";

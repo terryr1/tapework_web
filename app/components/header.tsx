@@ -1,4 +1,3 @@
-import Color from 'color';
 import { ReactNode } from 'react';
 import { StatusBar, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { useAccentColor } from '../components/ColorContext';
@@ -16,8 +15,8 @@ export default function Header(props: Props) {
 
     return (
         <View style={[styles.container, props.style]}>
-            <StatusBar barStyle={getLuminance(accentColor) > 150 ? 'dark-content' : 'light-content'}></StatusBar>
-            <View style={{position: 'absolute', width: '100%', height: '400%', backgroundColor: Color(accentColor).desaturate(0).hex(), marginTop: 0}}></View>
+            <StatusBar barStyle={getLuminance(accentColor) > 100 ? 'dark-content' : 'light-content'}></StatusBar>
+            {/* <DotGrid style={{marginTop: 0, width: '100%', position: 'absolute', marginLeft: -20}} colors={['rgb(120, 55, 55)', 'black']} rows={30}></DotGrid> */}
             <View style={styles.topSection}>
                 <View style={{width: '33%', alignItems: 'flex-start'}}>
                     {props.leftContent}
