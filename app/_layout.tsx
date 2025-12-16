@@ -1,8 +1,11 @@
 import { Quicksand_400Regular, Quicksand_600SemiBold, useFonts } from '@expo-google-fonts/dev';
 import { DefaultTheme, ThemeProvider } from '@react-navigation/native';
+import {
+  QueryClient,
+  QueryClientProvider
+} from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import 'react-native-reanimated';
-
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { ColorProvider, useAccentColor } from './components/ColorContext';
@@ -15,6 +18,8 @@ export const unstable_settings = {
 export default function RootLayout() {
   const colorScheme = useColorScheme();
   const { accentColor } = useAccentColor();
+
+  const queryClient = new QueryClient();
 
   let [fontsLoaded] = useFonts({
     Quicksand_600SemiBold,
@@ -40,21 +45,22 @@ export default function RootLayout() {
 
 
   return (
-    <ThemeProvider value={MyTheme}>
-      <ColorProvider>
-        <Stack
-          screenOptions={{
-            contentStyle: { backgroundColor: primaryColor },
-            animation: 'none'
-          }}>
-          <Stack.Screen name="pages/auth" options={{ headerShown: false }} />
-          <Stack.Screen name="index" options={{ headerShown: false }} />
-          <Stack.Screen name="pages/artist" options={{ headerShown: false }} />
-          <Stack.Screen name="pages/player" options={{ headerShown: false }} />
-          <Stack.Screen name="pages/recorder" options={{ headerShown: false }} />
-        </Stack>
-      </ColorProvider>
-
-    </ThemeProvider>
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider value={MyTheme}>
+        <ColorProvider>
+          <Stack
+            screenOptions={{
+              contentStyle: { backgroundColor: primaryColor },
+              animation: 'none'
+            }}>
+            <Stack.Screen name="pages/auth" options={{ headerShown: false }} />
+            <Stack.Screen name="index" options={{ headerShown: false }} />
+            <Stack.Screen name="pages/artist" options={{ headerShown: false }} />
+            <Stack.Screen name="pages/player" options={{ headerShown: false }} />
+            <Stack.Screen name="pages/recorder" options={{ headerShown: false }} />
+          </Stack>
+        </ColorProvider>
+      </ThemeProvider>
+    </QueryClientProvider>
   );
 }

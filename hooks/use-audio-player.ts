@@ -29,7 +29,6 @@ export const useAudioPlayer = () => {
     const count = await NativeAudioInterfaceModule.playAudioInSync(audioUris);
     const dur = await NativeAudioInterfaceModule.getDuration();
     
-    console.log('dur: '+ dur);
     setDuration(dur);
     setIsPlaying(true);
     startTimeTracking();
@@ -52,7 +51,6 @@ export const useAudioPlayer = () => {
   };
 
   const seekTo = async (timeInSeconds: number) => {
-    console.log(timeInSeconds);
     await NativeAudioInterfaceModule.seekTo(timeInSeconds);
     setCurrentTime(timeInSeconds);
     setIsPlaying(true);

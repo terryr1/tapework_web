@@ -11,6 +11,7 @@ import {
     TouchableOpacity,
     View
 } from "react-native";
+import { useUserInfo } from '../api/tapeworkFunctions';
 import { Text } from '../components/text';
 import { textColor } from '../constants';
 
@@ -24,7 +25,17 @@ export default function Auth() {
     const [name, setName] = useState('');
     const [handle, setHandle] = useState('');
     const router = useRouter();
+    const [user, setUser] = useState<User | null>(null);
     const [image, setImage] = useState<string | null>(null);
+
+    const auth = getAuth();
+
+    const {
+        data: userResponse,
+        isLoading,
+        isFetching,
+        refetch,
+    } = useUserInfo(user);
 
     const pickImage = async () => {
         // No permissions request is necessary for launching the image library.
@@ -67,7 +78,6 @@ export default function Auth() {
 
         const getUploadUrl = async () => {
             const idToken = await auth.currentUser?.getIdToken();
-            console.log(idToken);
 
             const response = await fetch("https://tapework-6sddqqy7.uc.gateway.dev/get-upload-url", {
                 method: "POST",
@@ -122,20 +132,6 @@ export default function Auth() {
         Google.discovery
     );
 
-    const getUserInfo = async (user: User) => {
-        const idToken = await user.getIdToken();
-        console.log(idToken);
-
-        const response = await fetch("https://tapework-6sddqqy7.uc.gateway.dev/get-user", {
-            method: "GET",
-            headers: {
-                "Authorization": `Bearer ${idToken}`,
-            },
-        });
-        const responseData = await response.json();
-        return responseData.userData;
-    }
-
     const updateUserInfo = async () => {
         const idToken = await auth.currentUser?.getIdToken();
         console.log(idToken);
@@ -151,22 +147,19 @@ export default function Auth() {
             .catch((error) => console.log(error));
     }
 
-    const auth = getAuth();
+    useEffect(() => {
+        if (userResponse) {
+            if (!userResponse.userData.handle || !userResponse.userData.name) {
+                setUserDataRequired(true);
+            } else {
+                router.navigate('/pages/player');
+            }
+        }
+    }, [userResponse])
+
     onAuthStateChanged(auth, (user) => {
         if (user) {
-            // User is signed in, see docs for a list of available properties
-            // https://firebase.google.com/docs/reference/js/auth.user
-            const uid = user.uid;
-
-            getUserInfo(user).then(userData => {
-                console.log(userData);
-                if (!userData.handle || !userData.name) {
-                    setUserDataRequired(true);
-                } else {
-                    console.log('navigationg to player');
-                    router.navigate('/pages/player');
-                }
-            }).catch((error) => console.log(error));
+            setUser(user)
         }
     });
 

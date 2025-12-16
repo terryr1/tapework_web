@@ -58,9 +58,6 @@ export default function Player(props) {
     const auth = getAuth();
     const user = auth.currentUser;
 
-    console.log('props');
-    console.log(props);
-
     if (!user) {
         throw new Error("User not signed in");
     }

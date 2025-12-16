@@ -3,9 +3,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import Color from 'color';
 import { Directory, File, Paths } from 'expo-file-system';
 import { useEffect, useState } from 'react';
-import { StyleProp, StyleSheet, TouchableOpacity, View, ViewStyle } from 'react-native';
-import { getLuminance } from '../constants';
-import { useAccentColor } from './ColorContext';
+import { StyleProp, StyleSheet, TextInput, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { ClipDetails } from './mixtape/mixtape';
 import SongProgressBar from './progressBar';
 import { BoldText, Text } from './text';
@@ -14,6 +12,11 @@ type Player = {
     currentTime: number;
     duration: number;
     seekTo: (position: number) => void;
+}
+
+type EditOptions = {
+    onNameChange: Function;
+    name: string;
 }
 
 type Props = {
@@ -25,24 +28,23 @@ type Props = {
     onAdd: Function;
     isPlaying: boolean;
     isRecording: boolean;
-    heights: Array<number>,
-    currentTime: number,
-    duration: number,
-    player: Player,
-    clips: ClipDetails[]
+    heights: Array<number>;
+    currentTime: number;
+    duration: number;
+    player: Player;
+    clips: ClipDetails[];
+    editOptions?: EditOptions;
 };
 
 const recorderColor = '#FF2400' //#FC3158;
 
 //FC3D39
 export default function PlayerControls(props: Props) {
-    const { accentColor, updateAccentColor, textColor } = useAccentColor();
     const [clipLocalUris, setClipLocalUris] = useState<string[]>([]);
 
-    const buttonColor = getLuminance(accentColor) > 100 ? 'rgb(0,0,0,1)' : 'rgb(255,255,255,.75)';
-    const playColor = getLuminance(accentColor) > 100 ? 'rgb(0,0,0)' : 'rgb(255,255,255)';
+    const buttonColor = 'rgb(255,255,255,.75)';
+    const textColor = 'rgb(255,255,255)';
     const player = useAudioPlayer();
-
 
     const download = async (url: string) => {
         const localDirectory = new Directory(Paths.cache, `clips/${Date.now()}`);
@@ -51,32 +53,30 @@ export default function PlayerControls(props: Props) {
             localDirectory.create();
         }
 
-        const result = await File.downloadFileAsync(url, localDirectory);
+        // const filePath = localDirectory.createFile(`${Date.now()}.m4a`, 'audio/mp4'); // 👈 FILE, not directory
+        // const filePath = localDirectory.
+
+        const result = await File.downloadFileAsync(url, localDirectory, { idempotent: true });
         return result.uri
     };
 
     const play = async () => {
-        console.log('clip uris');
-        console.log(clipLocalUris);
         player.currentTime > 0 ? await player.resume() : await player.play(clipLocalUris.map(localUri => new URL(localUri).pathname));
     }
 
     useEffect(() => {
-
-        const playComposite = async () => {
+        const updateClipInfo = async () => {
             const localUris = [];
-            console.log('IN PLAZY')
-            console.log(props.clips.length);
 
             for (let i = 0; i < props.clips.length; i++) {
-                console.log('adding before')
-                localUris.push(await download(props.clips[i].streamUrl));
-                console.log('adding ')
+                if (props.clips[i].streamUrl) {
+                    localUris.push(await download(props.clips[i].streamUrl));
+                }
             }
             setClipLocalUris(localUris);
         }
 
-        playComposite();
+        updateClipInfo();
 
     }, [props.clips])
 
@@ -91,21 +91,22 @@ export default function PlayerControls(props: Props) {
             <SongProgressBar
                 progress={player.currentTime / player.duration} // 60% through the song
                 onSeek={async (time) => {
-                    console.log('time: ' + time);
                     await player.seekTo(time);
                 }}
                 textColor={buttonColor}
                 trackColor={buttonColor}
-                progressColor={playColor}
-                thumbColor={playColor}
+                progressColor={textColor}
+                thumbColor={textColor}
                 duration={player.duration > 0 ? player.duration : 0}
                 currentTime={player.currentTime}
                 style={{ zIndex: 100, marginLeft: '7.5%', width: '85%', position: 'absolute', marginTop: 100 }}
             />
             <View style={styles.songContainer}>
                 <View style={styles.songTextWrapper}>
-                    <BoldText style={{ ...styles.songName, color: textColor }} numberOfLines={1}>{props.clips[0].title}</BoldText>
-                    <Text style={{ ...styles.artistName, color: Color(textColor).alpha(0.75).string() }} numberOfLines={1}>{[props.clips[0].artistName]}</Text>
+                    {props.editOptions ?
+                        (<TextInput style={{ ...styles.songName, color: textColor }} onChangeText={text => props.editOptions.onNameChange(text)} value={props.editOptions.name} ></TextInput>) :
+                        (<BoldText style={{ ...styles.songName, color: textColor }} numberOfLines={1}>{props.clips.length > 0 ? props.clips[0].title : ''}</BoldText>)}
+                    <Text style={{ ...styles.artistName, color: Color(textColor).alpha(0.75).string() }} numberOfLines={1}>{props.clips.length > 0 ? props.clips[0].artistName : ''}</Text>
                 </View>
             </View>
             <View style={styles.controlContainer}>
@@ -118,9 +119,12 @@ export default function PlayerControls(props: Props) {
                     <TouchableOpacity onPress={() => props.onPrev()}>
                         <Ionicons name="play-skip-back" size={30} color={buttonColor} />
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={async () => { player.isPlaying ? await player.pause() : await play() }}>
-                        {player.isPlaying ? (<Ionicons name="pause-circle" size={75} color={playColor} />) :
-                            (<Ionicons name="play-circle" size={75} color={playColor} />)}
+                    <TouchableOpacity onPress={async () => {
+                        player.isPlaying ? await player.pause() : await play()
+                        props.onPlayChange(!player.isPlaying);
+                    }}>
+                        {player.isPlaying ? (<Ionicons name="pause-circle" size={75} color={textColor} />) :
+                            (<Ionicons name="play-circle" size={75} color={textColor} />)}
                     </TouchableOpacity>
                     <TouchableOpacity onPress={() => props.onNext()}>
                         <Ionicons name="play-skip-forward" size={30} color={buttonColor} />
@@ -175,6 +179,7 @@ const styles = StyleSheet.create({
         marginTop: '5%',
         textAlign: 'left',
         letterSpacing: -0.5,
+        fontFamily: 'Quicksand_600SemiBold',
         // maxWidth: '90%', // keep it from overflowing horizontally
         // // backgroundColor: 'yellow',
         // borderRadius: 5,

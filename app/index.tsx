@@ -24,9 +24,6 @@ export const GROUP_QUANTITY = 32;
 export const PLAYER_WIDTH = 250;
 
 export default function HomeScreen() {
-
-  console.log('Reanimated version:', require('react-native-reanimated').version);
-
   const [curAudio, setCurAudio] = useState('');
   const [duration, setDuration] = useState<number>(30000); // default 30s
   const [unauthorized, setUnauthorized] = useState(true);

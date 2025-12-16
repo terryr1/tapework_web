@@ -1,4 +1,4 @@
-import { Platform, StyleSheet, TextInput, TouchableOpacity } from 'react-native';
+import { Platform, StyleSheet, TouchableOpacity } from 'react-native';
 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
@@ -22,8 +22,10 @@ import Animated, {
   useSharedValue
 } from "react-native-reanimated";
 // import * as AudioInterface from 'tapework-audio-interface';
+import { useRandomClip, useUserInfo } from '../api/tapeworkFunctions';
 import { useAccentColor } from '../components/ColorContext';
 import Header from '../components/header';
+import { ClipDetails } from '../components/mixtape/mixtape';
 import PlayerControls from '../components/playerControls';
 import TapeFeed from '../components/tapeFeed';
 import { Text } from '../components/text';
@@ -42,7 +44,7 @@ export interface RecorderProps {
 export default function Recorder(props: RecorderProps) {
 
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const [recordingName, setRecordingName] = useState<string>('New recording 4');
+  const [recordingName, setRecordingName] = useState<string>('New recording');
   const [audioUri, setAudioUri] = useState('');
   const recorderState = useAudioRecorderState(audioRecorder);
   const player = useAudioPlayer('');
@@ -52,6 +54,14 @@ export default function Recorder(props: RecorderProps) {
   const [heightSet, setHeightSet] = useState([[0, 0, 0, 0, 0, 0, 0]]);
   const router = useRouter();
   const { clipIds } = useLocalSearchParams<{ clipIds: string }>();
+  const [clipDataList, setClipDataList] = useState<ClipDetails[]>([]);
+  const [newClipData, setNewClipData] = useState<ClipDetails>({
+    title: '',
+    artistName: '',
+    artistId: '',
+    artUri: '',
+    streamUrl: ''
+  });
 
   const auth = getAuth();
   const user = auth.currentUser;
@@ -60,27 +70,21 @@ export default function Recorder(props: RecorderProps) {
     throw new Error("User not signed in");
   }
 
-  //mock data
-  const clipDataList = [{
-    title: 'New recording',
-    artistName: 'Terry',
-    artistId: 'none',
-    artUri: require('../../assets/images/art3.jpg'),
-    streamUrl: ''
-  }, {
-    title: 'Feel it still',
-    artistName: 'artist 1',
-    artistId: '',
-    artUri: require('../../assets/images/art.jpg'),
-    streamUrl: ''
-  }]
+  const {
+    data: randomClipResponse,
+    isLoading,
+    isFetching,
+    refetch,
+  } = useRandomClip(user);
+
+  const {
+    data: userResponse,
+  } = useUserInfo(user);
 
   const record = async () => {
-    console.log('record clicked');
     if (recorderState.isRecording) {
       stopRecording();
     } else {
-      console.log('starting to record');
       await audioRecorder.prepareToRecordAsync({ isMeteringEnabled: true, ...RecordingPresets.HIGH_QUALITY });
       audioRecorder.record();
     }
@@ -90,7 +94,6 @@ export default function Recorder(props: RecorderProps) {
     // Use sample.channels array for audio visualization
 
     const frames = sample.channels[0].frames;
-    console.log(frames);
 
     const fft = new FFT(1024); // window size
     const input = new Array(1024).fill(0);
@@ -118,7 +121,6 @@ export default function Recorder(props: RecorderProps) {
 
   useEffect(() => {
     if (recorderState.metering) {
-      console.log(recorderState.metering);
       const level = Math.max(-50, recorderState.metering);
       // Convert to 0–1 range
       const normalized = (level + 50) / 50;
@@ -129,10 +131,8 @@ export default function Recorder(props: RecorderProps) {
 
 
   const stopRecording = async () => {
-    console.log('stop recording');
     // The recording will be available on `audioRecorder.uri`.
     await audioRecorder.stop();
-    console.log(audioRecorder.uri);
     player.replace(audioRecorder.uri);
 
     if (audioRecorder.uri) {
@@ -143,7 +143,6 @@ export default function Recorder(props: RecorderProps) {
 
   useEffect(() => {
     (async () => {
-      console.log('requesting perm');
       const status = await AudioModule.requestRecordingPermissionsAsync();
       if (!status.granted) {
         alert('Permission to access microphone was denied');
@@ -158,6 +157,24 @@ export default function Recorder(props: RecorderProps) {
   }, []);
 
   useEffect(() => {
+    if (randomClipResponse) {
+      setClipDataList(randomClipResponse.clipData.map(clip => ({ ...clip, artUri: clip.imageUrl })));
+    }
+  }, [randomClipResponse])
+
+  useEffect(() => {
+    if (userResponse) {
+      setNewClipData({
+        title: 'New Recording',
+        artistName: userResponse.userData.name,
+        artistId: user.uid,
+        artUri: userResponse.imageUrl,
+        streamUrl: ''
+      })
+    }
+  }, [userResponse])
+
+  useEffect(() => {
     if (playing)
       playMusic();
     else
@@ -165,28 +182,22 @@ export default function Recorder(props: RecorderProps) {
   }, [playing])
 
   const playMusic = () => {
-    console.log('about to seek');
-    // player.seekTo(0);
-    console.log('starting to play');
     player.play();
-    console.log('finshed starting');
   }
 
   const stopMusic = () => {
     setHeightSet([[0, 0, 0, 0, 0, 0, 0]]);
-    console.log('starting pause');
     player.seekTo(0);
     player.pause();
-    console.log('finished pause');
   }
 
+  //call api with clip ids to get clip data.
+
   const onSave = async () => {
-    console.log('clicking save');
     const file = new File(audioUri);
 
     const getUploadUrl = async () => {
       const idToken = await user.getIdToken();
-      console.log(idToken);
 
       const response = await fetch("https://tapework-6sddqqy7.uc.gateway.dev/get-upload-url", {
         method: "POST",
@@ -202,7 +213,6 @@ export default function Recorder(props: RecorderProps) {
     getUploadUrl()
       .then(async response => {
         const data = await response.json(); // <-- Parse the JSON body
-        console.log("Upload URL:", data.uploadUrl);
 
         try {
           if (!data.uploadUrl) {
@@ -244,7 +254,7 @@ export default function Recorder(props: RecorderProps) {
 
 
   const etc = (<Animated.View style={animatedStyleSong}>
-    <TextInput style={styles.songName} onChangeText={text => setRecordingName(text)} value={recordingName} ></TextInput>
+
     <Text style={styles.artistName}>Terry</Text>
   </Animated.View>);
 
@@ -256,25 +266,28 @@ export default function Recorder(props: RecorderProps) {
         centerContent={undefined}
       />
       <TapeFeed
-        clipDetailsList={clipDataList}
+        clipDetailsList={[newClipData, ...clipDataList]}
         isPlaying={playing}
         onClick={() => { }}
         onCurrentlyPlayingChanged={() => { }}
       />
       <PlayerControls
-        onAdd={() => { } }
+        onAdd={() => { }}
         onPlayChange={() => setPlaying(!playing)}
         isPlaying={playing}
-        onNext={() => { } }
-        onPrev={() => { } }
+        onNext={() => { }}
+        onPrev={() => { }}
         onRecord={() => record()}
         style={{ marginBottom: 50 }}
         isRecording={recorderState.isRecording}
         heights={heightSet[0]}
         currentTime={player.currentTime}
-        duration={player.duration} 
-        player={player} 
-        clips={clipDataList}      />
+        duration={player.duration}
+        player={player}
+        clips={[newClipData, ...clipDataList]}
+        editOptions={{ onNameChange: (newName: string) => setRecordingName(newName), name: recordingName }}
+      />
+
     </View>
   );
 

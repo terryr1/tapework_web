@@ -21,7 +21,6 @@ export const ColorProvider = ({ children }: { children: React.ReactNode }) => {
     const [colorCache, setColorCache] = useState<Map<string, string>>(new Map());
 
     const updateAccentColor = useCallback(async (imageUri: any) => {
-        console.log("UPDATING ACCENT COLOR");
         const cacheKey = typeof imageUri === 'string' ? imageUri : JSON.stringify(imageUri);
 
         // Check cache first
@@ -31,9 +30,6 @@ export const ColorProvider = ({ children }: { children: React.ReactNode }) => {
         }
 
         try {
-
-            console.log(`Extracting colors from image URI: ${imageUri}`);
-
             const result = await ImageColors.getColors(imageUri, {
                 fallback: '#1a1a1a',
                 cache: true,
@@ -49,8 +45,6 @@ export const ColorProvider = ({ children }: { children: React.ReactNode }) => {
             }
 
             const vibrantColor = 'black' // Color(dominantColor as string).saturate(0).hex();
-            console.log(vibrantColor);
-
             // Update cache
             setColorCache(prev => new Map(prev).set(cacheKey, vibrantColor));
             setAccentColor(vibrantColor);

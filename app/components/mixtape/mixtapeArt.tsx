@@ -60,11 +60,11 @@ const getGridLayout = (count: number): LayoutConfig => {
                 rows: 2,
                 cols: 3,
                 positions: [
-                    { row: 0, col: 0 },
-                    { row: 0, col: 1 },
-                    { row: 0, col: 2 },
-                    { row: 1, col: 0, colSpan: 2 },
-                    { row: 1, col: 2 }
+                    { row: 0, col: 0, rowSpan: 2 },
+                    { row: 0, col: 1, rowSpan: 2 },
+                    { row: 0, col: 2, rowSpan: 2 },
+                    { row: 2, col: 0, colSpan: 2 },
+                    { row: 2, col: 2 }
                 ]
             };
         case 6:
@@ -72,12 +72,12 @@ const getGridLayout = (count: number): LayoutConfig => {
                 rows: 2,
                 cols: 3,
                 positions: [
-                    { row: 0, col: 0 },
+                    { row: 0, col: 0, rowSpan: 2 },
                     { row: 0, col: 1 },
-                    { row: 0, col: 2 },
-                    { row: 1, col: 0 },
-                    { row: 1, col: 1 },
-                    { row: 1, col: 2 }
+                    { row: 0, col: 2, rowSpan: 2 },
+                    { row: 2, col: 0 },
+                    { row: 1, col: 1, rowSpan: 2 },
+                    { row: 2, col: 2 }
                 ]
             };
         case 7:
@@ -134,7 +134,7 @@ export default function MixtapeArt(props: Props) {
     const drawWidth = SCREEN_WIDTH * props.widthPercentage;
     const layout = getGridLayout(props.artUris.length);
     const cellSize = drawWidth / Math.max(layout.rows, layout.cols);
-    const padding = 2; // Padding between images
+    const padding = 4; // Padding between images
     const {accentColor} = useAccentColor();
 
     // Single image - use original simple layout
@@ -147,7 +147,7 @@ export default function MixtapeArt(props: Props) {
                         resizeMode: "cover",
                         width: drawWidth,
                         height: drawWidth,
-                        borderRadius: 8,
+                        borderRadius: 0,
                     }}
                 />
             </View>
@@ -175,7 +175,7 @@ export default function MixtapeArt(props: Props) {
                                 width: width - padding * 2,
                                 height: height - padding * 2,
                                 overflow: 'hidden',
-                                borderRadius: 4,
+                                borderRadius: 0,
                             }}
                         >
                             <Image
@@ -205,7 +205,7 @@ const styles = StyleSheet.create({
     gridContainer: {
         position: 'relative',
         overflow: 'hidden',
-        borderRadius: 8,
+        borderRadius: 0,
          // Shows through as padding between images
     },
     loading: {
