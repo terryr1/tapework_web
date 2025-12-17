@@ -1,9 +1,11 @@
 import React from 'react';
-import { Dimensions, Image, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { Dimensions, Image, StyleProp, StyleSheet, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { useAccentColor } from '../ColorContext';
+import { ClipDetails } from './mixtape';
 
 type Props = {
-    artUris: string[];
+    clipDetailsList: ClipDetails[];
+    onArtClick: Function[];
     style?: StyleProp<ViewStyle>;
     widthPercentage: number;
     grayscale: boolean;
@@ -132,24 +134,27 @@ const getGridLayout = (count: number): LayoutConfig => {
 
 export default function MixtapeArt(props: Props) {
     const drawWidth = SCREEN_WIDTH * props.widthPercentage;
-    const layout = getGridLayout(props.artUris.length);
+    const layout = getGridLayout(props.clipDetailsList.length);
     const cellSize = drawWidth / Math.max(layout.rows, layout.cols);
-    const padding = 4; // Padding between images
-    const {accentColor} = useAccentColor();
+    const padding = 3; // Padding between images
+    const { accentColor } = useAccentColor();
 
     // Single image - use original simple layout
-    if (props.artUris.length === 1) {
+    if (props.clipDetailsList.length === 1) {
         return (
             <View style={[styles.container, props.style]}>
-                <Image
-                    source={{ uri: props.artUris[0] }}
-                    style={{
-                        resizeMode: "cover",
-                        width: drawWidth,
-                        height: drawWidth,
-                        borderRadius: 0,
-                    }}
-                />
+                <TouchableOpacity onPress={() => props.onArtClick[0]()}>
+                    <Image
+                        source={{ uri: props.clipDetailsList[0].artUri }}
+                        style={{
+                            resizeMode: "cover",
+                            width: drawWidth,
+                            height: drawWidth,
+                            borderRadius: 0,
+                            opacity: props.clipDetailsList[0].enabled ? 1 : .25
+                        }}
+                    />
+                </TouchableOpacity>
             </View>
         );
     }
@@ -157,8 +162,8 @@ export default function MixtapeArt(props: Props) {
     // Multiple images - use grid layout
     return (
         <View style={[styles.container, props.style]}>
-            <View style={[styles.gridContainer, { width: drawWidth, height: drawWidth,  }]}>
-                {props.artUris.map((uri, index) => {
+            <View style={[styles.gridContainer, { width: drawWidth, height: drawWidth, }]}>
+                {props.clipDetailsList.map((clip, index) => {
                     const pos = layout.positions[index];
                     const width = cellSize * (pos.colSpan || 1);
                     const height = cellSize * (pos.rowSpan || 1);
@@ -175,17 +180,20 @@ export default function MixtapeArt(props: Props) {
                                 width: width - padding * 2,
                                 height: height - padding * 2,
                                 overflow: 'hidden',
-                                borderRadius: 0,
+                                borderRadius: 5,
                             }}
                         >
-                            <Image
-                                source={{ uri }}
-                                style={{
-                                    width: '100%',
-                                    height: '100%',
-                                }}
-                                resizeMode="cover"
-                            />
+                            <TouchableOpacity onPress={() => props.onArtClick[index]()}>
+                                <Image
+                                    source={{ uri: clip.artUri }}
+                                    style={{
+                                        width: '100%',
+                                        height: '100%',
+                                        opacity: clip.enabled ? 1 : .25
+                                    }}
+                                    resizeMode="cover"
+                                />
+                            </TouchableOpacity>
                         </View>
                     );
                 })}
@@ -206,7 +214,7 @@ const styles = StyleSheet.create({
         position: 'relative',
         overflow: 'hidden',
         borderRadius: 0,
-         // Shows through as padding between images
+        // Shows through as padding between images
     },
     loading: {
         width: 200,

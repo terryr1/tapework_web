@@ -1,4 +1,4 @@
-import { StyleProp, StyleSheet, TouchableOpacity, View, ViewStyle } from 'react-native';
+import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import MixtapeArt from './mixtapeArt';
 import { Reel } from './reel';
 
@@ -8,7 +8,8 @@ export type ClipDetails = {
     title: string,
     artUri: string,
     artistId: string,
-    streamUrl: string
+    streamUrl: string,
+    enabled: boolean
 }
 
 type Props = {
@@ -17,6 +18,7 @@ type Props = {
     clipDetailsList: ClipDetails[];
     onClick: Function;
     isPlaying: boolean;
+    updateClip: Function;
 };
 
 
@@ -26,34 +28,33 @@ export default function Mixtape(props: Props) {
     const reelSize = 100 * props.widthPercentage;
 
     return (
-        <TouchableOpacity onPress={() => props.onClick()} style={[styles.songContainer, props.style]}>
+        <View style={styles.artWrapper}>
+            <MixtapeArt
+                widthPercentage={props.widthPercentage}
+                grayscale={false}
+                clipDetailsList={props.clipDetailsList}
+                onArtClick={props.clipDetailsList.map((clip, index) => () => {
+                    props.updateClip(index, {...clip, enabled: !clip.enabled});
+                })}
+                style={{ zIndex: 10 }}
+            />
 
-            <View style={styles.artWrapper}>
-                <MixtapeArt
-                    widthPercentage={props.widthPercentage}
-                    grayscale={false}
-                    artUris={props.clipDetailsList.map(clip => clip.artUri)}
-                    style={{ zIndex: 10 }}
+            <View style={[
+                styles.reelCentered,
+                {
+                    transform: [
+                        { translateX: -reelSize / 2 },
+                        { translateY: -reelSize / 2 },
+                    ],
+                }
+            ]}>
+                <Reel
+                    size={reelSize}
+                    isPlaying={props.isPlaying}
+                    speed="left"
                 />
-
-                <View style={[
-                    styles.reelCentered,
-                    {
-                        transform: [
-                            { translateX: -reelSize / 2 },
-                            { translateY: -reelSize / 2 },
-                        ],
-                    }
-                ]}>
-                    <Reel
-                        size={reelSize}
-                        isPlaying={props.isPlaying}
-                        speed="left"
-                    />
-                </View>
             </View>
-
-        </TouchableOpacity>
+        </View>
     );
 }
 

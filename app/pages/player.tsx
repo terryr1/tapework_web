@@ -9,7 +9,6 @@ import { useRandomClip } from '../api/tapeworkFunctions';
 import Header from '../components/header';
 import { ClipDetails } from '../components/mixtape/mixtape';
 import PlayerControls from '../components/playerControls';
-import TapeFeed from '../components/tapeFeed';
 import { BoldText } from '../components/text';
 
 export const FFT_SIZE = 512;
@@ -21,7 +20,7 @@ const scale = .5;//Platform.OS === 'android' ? .5 : 1;
 export default function Player() {
   const player = useAudioPlayer();
   const [playing, setPlaying] = useState(false);
-  const [clips, setClips] = useState([{ streamUrl: '', title: '', artistName: '', artistId: '', artUri: '', id: '' }]);
+  const [clips, setClips] = useState<ClipDetails[]>([{ streamUrl: '', title: '', artistName: '', artistId: '', artUri: '', enabled: true }]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [selectedFeed, setSelectedFeed] = useState('discover');
   const router = useRouter();
@@ -42,11 +41,10 @@ export default function Player() {
 
   useEffect(() => {
     if (randomClipResponse) {
-      setClips(randomClipResponse.clipData.map(clip => ({ ...clip, artUri: clip.imageUrl })));
+      setClips(randomClipResponse.clipData.map(clip => ({ ...clip, artUri: clip.imageUrl, enabled: true })));
     }
   }, [randomClipResponse])
 
-  //test api call
   useEffect(() => {
     refetch();
     requestRecordingPermissionsAsync();
@@ -68,25 +66,22 @@ export default function Player() {
       <Ionicons name="search-outline" size={16} color={textColor} style={{ padding: 6, borderRadius: 6 }} />
     </TouchableOpacity>
 
+  const updateClip = (index: number, updatedClip: ClipDetails) => {
+    setClips((prevClips) => {
+      const newClips = [...prevClips];
+      newClips[index] = updatedClip;
+      return newClips;
+    });
+  };
+
   return (
     <View style={styles.container}>
       <Header
         leftContent={headerLeft}
         rightContent={headerRight}
         centerContent={headerCenter}
+        backgroundImageSource={clips[0].artUri}
       />
-      <TapeFeed
-        clipDetailsList={clips}
-        isPlaying={playing}
-        style={{ marginBottom: 20 }}
-        onClick={(clip: ClipDetails) => router.navigate({
-          pathname: `/pages/artist`, params: { artistId: clip.artistId }
-        })}
-        onCurrentlyPlayingChanged={(clip: ClipDetails) => {
-          setCurrrentlySelectedClip(clip)
-        }}
-      />
-
       <PlayerControls
         onAdd={() => { }}
         onPlayChange={(state: boolean) =>
@@ -104,6 +99,7 @@ export default function Player() {
         duration={player.duration}
         player={player}
         clips={clips}
+        updateClip={updateClip}
       />
     </View>
   );

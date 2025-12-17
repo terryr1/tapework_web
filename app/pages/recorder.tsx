@@ -264,6 +264,7 @@ export default function Recorder(props: RecorderProps) {
         leftContent={leftContent}
         rightContent={rightContent}
         centerContent={undefined}
+        backgroundImageSource={newClipData.artUri}
       />
       <TapeFeed
         clipDetailsList={[newClipData, ...clipDataList]}

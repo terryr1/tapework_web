@@ -9,7 +9,6 @@ private var audioFiles: [AVAudioFile] = []
     private var startHostTime: UInt64 = 0
     private var isPaused = false
     private var pausedTime: TimeInterval = 0
-  
 
     func stopAll() {
         for player in players {
@@ -54,18 +53,25 @@ private var audioFiles: [AVAudioFile] = []
     Events("onChange")
 
     // Defines a JavaScript synchronous function that runs the native code on the JavaScript thread.
-    Function("playAudioInSync") { (audioUris: [String]) in
+    Function("playAudioInSync") { (audioUris: [String], enabled: [Bool]) in
       self.stopAll()
             
             self.players = []
             self.audioFiles = []
             
-            for uri in audioUris {
+            for (index, uri) in audioUris.enumerated() {
                 let decodedPath = uri.removingPercentEncoding ?? uri
                 let url = URL(fileURLWithPath: decodedPath)
                 let file = try! AVAudioFile(forReading: url)
                 
                 let player = AVAudioPlayerNode()
+                if enabled[index] {
+        // Enable: fade in volume
+        player.volume = 1.0
+    } else {
+        // Disable: fade out volume
+        player.volume = 0.0
+    }
                 self.players.append(player)
                 self.audioFiles.append(file)
                 
@@ -93,6 +99,22 @@ private var audioFiles: [AVAudioFile] = []
             
             return audioUris.count
     }
+
+    Function("toggleTrack") { (index: Int, enabled: Bool) in
+    guard index >= 0 && index < self.players.count else {
+        return;
+    }
+    
+    let player = self.players[index]
+    
+    if enabled {
+        // Enable: fade in volume
+        player.volume = 1.0
+    } else {
+        // Disable: fade out volume
+        player.volume = 0.0
+    }
+}
 
     // Get current playback time in seconds
         Function("getCurrentTime") { () -> Double in

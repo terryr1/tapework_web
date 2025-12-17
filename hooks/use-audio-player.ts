@@ -25,8 +25,8 @@ export const useAudioPlayer = () => {
     }, 100); // Update every 100ms for smooth scrubbing
   };
 
-  const play = async (audioUris: string[]) => {
-    const count = await NativeAudioInterfaceModule.playAudioInSync(audioUris);
+  const play = async (audioUris: string[], enabled: boolean[]) => {
+    const count = await NativeAudioInterfaceModule.playAudioInSync(audioUris, enabled);
     const dur = await NativeAudioInterfaceModule.getDuration();
     
     setDuration(dur);
@@ -42,6 +42,10 @@ export const useAudioPlayer = () => {
     if (intervalRef.current) {
       clearInterval(intervalRef.current);
     }
+  };
+
+  const toggleTrack = async (index: number, mute: boolean) => {
+    await NativeAudioInterfaceModule.toggleTrack(index, mute);
   };
 
   const resume = async () => {
@@ -84,6 +88,7 @@ export const useAudioPlayer = () => {
     pause,
     resume,
     seekTo,
-    stop
+    stop,
+    toggleTrack
   };
 };

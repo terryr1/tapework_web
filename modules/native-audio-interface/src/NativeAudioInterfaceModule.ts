@@ -4,7 +4,7 @@ import { NativeAudioInterfaceModuleEvents } from './NativeAudioInterface.types';
 
 declare class NativeAudioInterfaceModule extends NativeModule<NativeAudioInterfaceModuleEvents> {
   PI: number;
-  playAudioInSync(audioUris: string[]): Promise<void>;
+  playAudioInSync(audioUris: string[], enabled: boolean[]): Promise<void>;
   getCurrentTime(): Promise<number>;
   getDuration(): Promise<number>;
   pause(): Promise<void>;
@@ -14,6 +14,7 @@ declare class NativeAudioInterfaceModule extends NativeModule<NativeAudioInterfa
   stop(): Promise<void>;
   isPlaying(): Promise<boolean>;
   getDominantColor(imageUri: string): Promise<string>;
+  toggleTrack(index: number, enabled: boolean): Promise<void>;
 }
 
 // This call loads the native module object from the JSI.

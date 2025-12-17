@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { StyleProp, StyleSheet, TextInput, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { ClipDetails } from './mixtape/mixtape';
 import SongProgressBar from './progressBar';
+import TapeFeed from './tapeFeed';
 import { BoldText, Text } from './text';
 
 type Player = {
@@ -33,6 +34,7 @@ type Props = {
     duration: number;
     player: Player;
     clips: ClipDetails[];
+    updateClip: Function;
     editOptions?: EditOptions;
 };
 
@@ -61,12 +63,14 @@ export default function PlayerControls(props: Props) {
     };
 
     const play = async () => {
-        player.currentTime > 0 ? await player.resume() : await player.play(clipLocalUris.map(localUri => new URL(localUri).pathname));
+        player.currentTime > 0 ? await player.resume() :
+            await player.play(clipLocalUris.map(localUri => new URL(localUri).pathname), props.clips.map(clip => clip.enabled));
     }
 
     useEffect(() => {
+        const localUris: string[] = [];
+
         const updateClipInfo = async () => {
-            const localUris = [];
 
             for (let i = 0; i < props.clips.length; i++) {
                 if (props.clips[i].streamUrl) {
@@ -77,6 +81,15 @@ export default function PlayerControls(props: Props) {
         }
 
         updateClipInfo();
+
+        const toggleClips = async () => {
+            props.clips.forEach((clip, index) => {
+                player.toggleTrack(index, clip.enabled)
+            }
+            );
+        }
+
+        toggleClips();
 
     }, [props.clips])
 
@@ -99,7 +112,17 @@ export default function PlayerControls(props: Props) {
                 thumbColor={textColor}
                 duration={player.duration > 0 ? player.duration : 0}
                 currentTime={player.currentTime}
-                style={{ zIndex: 100, marginLeft: '7.5%', width: '85%', position: 'absolute', marginTop: 100 }}
+                style={{ zIndex: 100, marginLeft: '7.5%', width: '85%', position: 'absolute', marginTop: 450 }}
+            />
+            <TapeFeed
+                clipDetailsList={props.clips}
+                isPlaying={props.isPlaying}
+                style={{ marginBottom: 20 }}
+                updateClip={props.updateClip}
+                onClick={(clip: ClipDetails) => { }}
+                onCurrentlyPlayingChanged={(clip: ClipDetails) => {
+
+                }}
             />
             <View style={styles.songContainer}>
                 <View style={styles.songTextWrapper}>
@@ -113,7 +136,7 @@ export default function PlayerControls(props: Props) {
                 <View style={styles.controls}>
                     <TouchableOpacity onPress={() => props.onRecord()}>
                         <View style={styles.recorderButton}>
-                            {props.isRecording ? <Ionicons name="stop-circle-outline" size={42} color={recorderColor} /> : <Ionicons name="ellipse" size={42} color={recorderColor} />}
+                            {props.isRecording ? <Ionicons name="stop-circle-outline" size={35} color={recorderColor} /> : <Ionicons name="ellipse" size={35} color={recorderColor} />}
                         </View>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={() => props.onPrev()}>
