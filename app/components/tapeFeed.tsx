@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import Mixtape, { ClipDetails } from '../components/mixtape/mixtape';
 
@@ -13,6 +13,10 @@ type Props = {
 
 // ref https://github.com/catalinmiron/react-native-advanced-stack-flatlist-carousel/blob/master/App.js
 export default function TapeFeed(props: Props) {
+
+    useEffect(() => {
+        console.log(props.isPlaying);
+    }, [props.isPlaying])
 
     return (
         props.clipDetailsList.length > 0 ?

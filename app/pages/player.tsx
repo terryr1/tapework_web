@@ -1,6 +1,7 @@
 import { useAudioPlayer } from '@/hooks/use-audio-player';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { requestRecordingPermissionsAsync } from 'expo-audio';
+import { Directory, File, Paths } from 'expo-file-system';
 import { useRouter } from 'expo-router';
 import { getAuth } from "firebase/auth";
 import { useEffect, useState } from 'react';
@@ -9,6 +10,7 @@ import { useRandomClip } from '../api/tapeworkFunctions';
 import Header from '../components/header';
 import { ClipDetails } from '../components/mixtape/mixtape';
 import PlayerControls from '../components/playerControls';
+import RecordModal from '../components/recordModal';
 import { BoldText } from '../components/text';
 
 export const FFT_SIZE = 512;
@@ -20,13 +22,14 @@ const scale = .5;//Platform.OS === 'android' ? .5 : 1;
 export default function Player() {
   const player = useAudioPlayer();
   const [playing, setPlaying] = useState(false);
-  const [clips, setClips] = useState<ClipDetails[]>([{ streamUrl: '', title: '', artistName: '', artistId: '', artUri: '', enabled: true }]);
+  const [clips, setClips] = useState<ClipDetails[]>([{ id: '', streamUri: '', title: '', artistName: '', artistId: '', artUri: '', enabled: true }]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [selectedFeed, setSelectedFeed] = useState('discover');
   const router = useRouter();
   const [currentlySelectedClip, setCurrrentlySelectedClip] = useState<ClipDetails>(clips[0]);
   const auth = getAuth();
   const user = auth.currentUser;
+  const [showModal, setShowModal] = useState(false);
 
   if (!user) {
     throw new Error("User not signed in");
@@ -39,11 +42,35 @@ export default function Player() {
     refetch,
   } = useRandomClip(user);
 
+  const download = async (url: string) => {
+    const clipsDir = new Directory(Paths.cache, 'clips');
+
+    if (!clipsDir.exists) {
+      clipsDir.create(); // 👈 parent first
+    }
+    const localDirectory = new Directory(Paths.cache, `clips/${Date.now()}`);
+
+    if (!localDirectory.exists) {
+      localDirectory.create();
+    }
+
+    const result = await File.downloadFileAsync(url, localDirectory, { idempotent: true });
+    return result.uri
+  };
+
   useEffect(() => {
     if (randomClipResponse) {
-      setClips(randomClipResponse.clipData.map(clip => ({ ...clip, artUri: clip.imageUrl, enabled: true })));
+      const updateClips = async () => {
+        const clipsWithUrisDownloaded = await Promise.all(randomClipResponse.clipData.map(async clip =>
+          ({ ...clip, artUri: clip.imageUrl, enabled: true, streamUri: await download(clip.streamUrl) })));
+
+        setClips(clipsWithUrisDownloaded);
+      };
+
+      updateClips();
     }
-  }, [randomClipResponse])
+
+  }, [randomClipResponse]);
 
   useEffect(() => {
     refetch();
@@ -74,8 +101,27 @@ export default function Player() {
     });
   };
 
+  const onRecord = () => {
+    console.log('showing modal');
+    setShowModal(true);
+  }
+
+  const onNewRecording = () => {
+    router.navigate({
+      pathname: `/pages/recorder`, params: { newRecording: 1 }
+    });
+  }
+
+  const onRecordOverClip = () => {
+    router.navigate({
+      pathname: `/pages/recorder`, params: { newRecording: 0 }
+    });
+  }
+
   return (
     <View style={styles.container}>
+      <RecordModal modalVisible={showModal} updateModalVisible={setShowModal} onNewRecording={onNewRecording}
+        onRecordOverClip={onRecordOverClip} />
       <Header
         leftContent={headerLeft}
         rightContent={headerRight}
@@ -89,9 +135,7 @@ export default function Player() {
         isPlaying={false}
         onNext={refetch}
         onPrev={() => { }}
-        onRecord={() => router.navigate({
-          pathname: `/pages/recorder`, params: { clipIds: clips.map((clip) => clip.id) }
-        })}
+        onRecord={() => onRecord()}
         style={{ marginBottom: 50 }}
         isRecording={false}
         heights={[]}

@@ -16,7 +16,7 @@ export const useAudioPlayer = () => {
     intervalRef.current = setInterval(async () => {
       const time = await NativeAudioInterfaceModule.getCurrentTime();
       setCurrentTime(time);
-      
+
       // Auto-stop when reaching the end
       const dur = await NativeAudioInterfaceModule.getDuration();
       if (time >= dur) {
@@ -25,14 +25,19 @@ export const useAudioPlayer = () => {
     }, 100); // Update every 100ms for smooth scrubbing
   };
 
-  const play = async (audioUris: string[], enabled: boolean[]) => {
-    const count = await NativeAudioInterfaceModule.playAudioInSync(audioUris, enabled);
-    const dur = await NativeAudioInterfaceModule.getDuration();
-    
-    setDuration(dur);
+  const play = async () => {
+    await NativeAudioInterfaceModule.play();
+
     setIsPlaying(true);
     startTimeTracking();
-    
+  }
+
+  const loadAudio = async (audioUris: string[], enabled: boolean[]) => {
+    const count = await NativeAudioInterfaceModule.loadAudioInSync(audioUris, enabled);
+    const dur = await NativeAudioInterfaceModule.getDuration();
+
+    setDuration(dur);
+
     return count;
   };
 
@@ -85,6 +90,7 @@ export const useAudioPlayer = () => {
     duration,
     isPlaying,
     play,
+    loadAudio,
     pause,
     resume,
     seekTo,

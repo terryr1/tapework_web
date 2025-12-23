@@ -150,7 +150,7 @@ export default function MixtapeArt(props: Props) {
                             resizeMode: "cover",
                             width: drawWidth,
                             height: drawWidth,
-                            borderRadius: 0,
+                            borderRadius: 5,
                             opacity: props.clipDetailsList[0].enabled ? 1 : .25
                         }}
                     />

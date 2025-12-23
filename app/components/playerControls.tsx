@@ -1,9 +1,9 @@
-import { useAudioPlayer } from '@/hooks/use-audio-player';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Color from 'color';
-import { Directory, File, Paths } from 'expo-file-system';
-import { useEffect, useState } from 'react';
+import { useRouter } from 'expo-router';
+import { useEffect, useMemo } from 'react';
 import { StyleProp, StyleSheet, TextInput, TouchableOpacity, View, ViewStyle } from 'react-native';
+import { useGlobalAudioPlayer } from './AudioPlayerContext';
 import { ClipDetails } from './mixtape/mixtape';
 import SongProgressBar from './progressBar';
 import TapeFeed from './tapeFeed';
@@ -42,56 +42,58 @@ const recorderColor = '#FF2400' //#FC3158;
 
 //FC3D39
 export default function PlayerControls(props: Props) {
-    const [clipLocalUris, setClipLocalUris] = useState<string[]>([]);
+    // const [clipLocalUris, setClipLocalUris] = useState<string[]>([]);
 
     const buttonColor = 'rgb(255,255,255,.75)';
     const textColor = 'rgb(255,255,255)';
-    const player = useAudioPlayer();
+    const player = useGlobalAudioPlayer();
+    const router = useRouter();
 
-    const download = async (url: string) => {
-        const localDirectory = new Directory(Paths.cache, `clips/${Date.now()}`);
-
-        if (!localDirectory.exists) {
-            localDirectory.create();
-        }
-
-        // const filePath = localDirectory.createFile(`${Date.now()}.m4a`, 'audio/mp4'); // 👈 FILE, not directory
-        // const filePath = localDirectory.
-
-        const result = await File.downloadFileAsync(url, localDirectory, { idempotent: true });
-        return result.uri
-    };
+    console.log('new clips: ', props.clips);
 
     const play = async () => {
+        console.log(props.clips.forEach(clip => console.log(clip.streamUri)));
         player.currentTime > 0 ? await player.resume() :
-            await player.play(clipLocalUris.map(localUri => new URL(localUri).pathname), props.clips.map(clip => clip.enabled));
+            await player.play();
     }
 
+    // Memoize the values we want to track
+    const streamUris = useMemo(
+        () => props.clips.map(clip => clip.streamUri).join(','),
+        [props.clips]
+    );
+
+    const enabledStates = useMemo(
+        () => props.clips.map(clip => clip.enabled).join(','),
+        [props.clips]
+    );
+
+    // Effect 1: Load audio when streamUri changes
     useEffect(() => {
-        const localUris: string[] = [];
-
-        const updateClipInfo = async () => {
-
-            for (let i = 0; i < props.clips.length; i++) {
-                if (props.clips[i].streamUrl) {
-                    localUris.push(await download(props.clips[i].streamUrl));
-                }
-            }
-            setClipLocalUris(localUris);
-        }
-
-        updateClipInfo();
-
-        const toggleClips = async () => {
-            props.clips.forEach((clip, index) => {
-                player.toggleTrack(index, clip.enabled)
-            }
+        const loadAudioFiles = async () => {
+            console.log('loading audio files');
+            await player.loadAudio(
+                props.clips.filter(clip => clip.streamUri).map(clip => new URL(clip.streamUri).pathname),
+                props.clips.map(clip => clip.enabled)
             );
-        }
+        };
+
+        loadAudioFiles();
+    }, [streamUris]);
+
+    // Effect 2: Toggle tracks when enabled state changes
+    useEffect(() => {
+        const toggleClips = async () => {
+            console.log('toggling clips');
+            for (let index = 0; index < props.clips.length; index++) {
+                const clip = props.clips[index];
+                console.log(index + ' index ' + clip.enabled);
+                await player.toggleTrack(index, clip.enabled);
+            }
+        };
 
         toggleClips();
-
-    }, [props.clips])
+    }, [enabledStates]);
 
     return (
         <View style={[styles.container, props.style]}>
@@ -101,7 +103,7 @@ export default function PlayerControls(props: Props) {
                 duration={props.duration}
                 currentTime={props.currentTime}
             /> */}
-            <SongProgressBar
+            {player.duration > 0 ? (<SongProgressBar
                 progress={player.currentTime / player.duration} // 60% through the song
                 onSeek={async (time) => {
                     await player.seekTo(time);
@@ -113,10 +115,11 @@ export default function PlayerControls(props: Props) {
                 duration={player.duration > 0 ? player.duration : 0}
                 currentTime={player.currentTime}
                 style={{ zIndex: 100, marginLeft: '7.5%', width: '85%', position: 'absolute', marginTop: 450 }}
-            />
+            />) : <></>}
+
             <TapeFeed
                 clipDetailsList={props.clips}
-                isPlaying={props.isPlaying}
+                isPlaying={player.isPlaying}
                 style={{ marginBottom: 20 }}
                 updateClip={props.updateClip}
                 onClick={(clip: ClipDetails) => { }}
@@ -124,12 +127,17 @@ export default function PlayerControls(props: Props) {
 
                 }}
             />
+
             <View style={styles.songContainer}>
                 <View style={styles.songTextWrapper}>
-                    {props.editOptions ?
-                        (<TextInput style={{ ...styles.songName, color: textColor }} onChangeText={text => props.editOptions.onNameChange(text)} value={props.editOptions.name} ></TextInput>) :
-                        (<BoldText style={{ ...styles.songName, color: textColor }} numberOfLines={1}>{props.clips.length > 0 ? props.clips[0].title : ''}</BoldText>)}
-                    <Text style={{ ...styles.artistName, color: Color(textColor).alpha(0.75).string() }} numberOfLines={1}>{props.clips.length > 0 ? props.clips[0].artistName : ''}</Text>
+                    <TouchableOpacity onPress={() => router.navigate({
+                        pathname: `/pages/artist`
+                    })}>
+                        {props.editOptions ?
+                            (<TextInput style={{ ...styles.songName, color: textColor }} onChangeText={text => props.editOptions.onNameChange(text)} value={props.editOptions.name} ></TextInput>) :
+                            (<BoldText style={{ ...styles.songName, color: textColor }} numberOfLines={1}>{props.clips.length > 0 ? props.clips[0].title : ''}</BoldText>)}
+                        <Text style={{ ...styles.artistName, color: Color(textColor).alpha(0.75).string() }} numberOfLines={1}>{props.clips.length > 0 ? props.clips[0].artistName : ''}</Text>
+                    </TouchableOpacity>
                 </View>
             </View>
             <View style={styles.controlContainer}>

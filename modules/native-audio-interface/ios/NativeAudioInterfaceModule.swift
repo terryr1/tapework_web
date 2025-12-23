@@ -52,8 +52,14 @@ private var audioFiles: [AVAudioFile] = []
     // Defines event names that the module can send to JavaScript.
     Events("onChange")
 
+    Function("play") { () in
+      for player in self.players {
+                player.play()
+            }
+    }
+
     // Defines a JavaScript synchronous function that runs the native code on the JavaScript thread.
-    Function("playAudioInSync") { (audioUris: [String], enabled: [Bool]) in
+    Function("loadAudioInSync") { (audioUris: [String], enabled: [Bool]) in
       self.stopAll()
             
             self.players = []
@@ -91,10 +97,6 @@ private var audioFiles: [AVAudioFile] = []
                 try self.engine.start()
             } catch {
                 print("Engine start error: \(error)")
-            }
-            
-            for player in self.players {
-                player.play(at: self.startTime)
             }
             
             return audioUris.count

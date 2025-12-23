@@ -8,6 +8,7 @@ import { Stack } from 'expo-router';
 import 'react-native-reanimated';
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { AudioPlayerProvider } from './components/AudioPlayerContext';
 import { ColorProvider, useAccentColor } from './components/ColorContext';
 import { primaryColor } from './constants';
 
@@ -48,17 +49,19 @@ export default function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider value={MyTheme}>
         <ColorProvider>
-          <Stack
-            screenOptions={{
-              contentStyle: { backgroundColor: primaryColor },
-              animation: 'none'
-            }}>
-            <Stack.Screen name="pages/auth" options={{ headerShown: false }} />
-            <Stack.Screen name="index" options={{ headerShown: false }} />
-            <Stack.Screen name="pages/artist" options={{ headerShown: false }} />
-            <Stack.Screen name="pages/player" options={{ headerShown: false }} />
-            <Stack.Screen name="pages/recorder" options={{ headerShown: false }} />
-          </Stack>
+          <AudioPlayerProvider>
+            <Stack
+              screenOptions={{
+                contentStyle: { backgroundColor: primaryColor },
+                animation: 'none'
+              }}>
+              <Stack.Screen name="pages/auth" options={{ headerShown: false }} />
+              <Stack.Screen name="index" options={{ headerShown: false }} />
+              <Stack.Screen name="pages/artist" options={{ headerShown: false }} />
+              <Stack.Screen name="pages/player" options={{ headerShown: false }} />
+              <Stack.Screen name="pages/recorder" options={{ headerShown: false }} />
+            </Stack>
+          </AudioPlayerProvider>
         </ColorProvider>
       </ThemeProvider>
     </QueryClientProvider>

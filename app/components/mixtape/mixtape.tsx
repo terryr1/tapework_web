@@ -8,8 +8,9 @@ export type ClipDetails = {
     title: string,
     artUri: string,
     artistId: string,
-    streamUrl: string,
-    enabled: boolean
+    streamUri: string,
+    enabled: boolean,
+    id: string
 }
 
 type Props = {
@@ -25,7 +26,7 @@ type Props = {
 export default function Mixtape(props: Props) {
 
 
-    const reelSize = 100 * props.widthPercentage;
+    const reelSize = 90 * props.widthPercentage;
 
     return (
         <View style={styles.artWrapper}>

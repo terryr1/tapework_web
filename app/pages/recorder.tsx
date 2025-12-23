@@ -5,29 +5,27 @@ import {
   AudioModule,
   RecordingPresets,
   setAudioModeAsync,
-  useAudioPlayer,
   useAudioRecorder,
-  useAudioRecorderState,
-  useAudioSampleListener
+  useAudioRecorderState
 } from 'expo-audio';
-import { File } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { fetch } from 'expo/fetch';
-import FFT from 'fft.js';
 import { getAuth } from 'firebase/auth';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import Animated, {
+import {
   useAnimatedStyle,
   useSharedValue
 } from "react-native-reanimated";
 // import * as AudioInterface from 'tapework-audio-interface';
 import { useRandomClip, useUserInfo } from '../api/tapeworkFunctions';
+import { useGlobalAudioPlayer } from '../components/AudioPlayerContext';
 import { useAccentColor } from '../components/ColorContext';
 import Header from '../components/header';
 import { ClipDetails } from '../components/mixtape/mixtape';
 import PlayerControls from '../components/playerControls';
-import TapeFeed from '../components/tapeFeed';
+import RecordCountdownModal from '../components/recordCountdownModal';
 import { Text } from '../components/text';
 import { textColor } from '../constants';
 
@@ -47,21 +45,24 @@ export default function Recorder(props: RecorderProps) {
   const [recordingName, setRecordingName] = useState<string>('New recording');
   const [audioUri, setAudioUri] = useState('');
   const recorderState = useAudioRecorderState(audioRecorder);
-  const player = useAudioPlayer('');
+  const player = useGlobalAudioPlayer();
   const nextPageAnimationValue = useSharedValue(0);
   const { accentColor } = useAccentColor();
   const [playing, setPlaying] = useState(false);
   const [heightSet, setHeightSet] = useState([[0, 0, 0, 0, 0, 0, 0]]);
   const router = useRouter();
-  const { clipIds } = useLocalSearchParams<{ clipIds: string }>();
+  const { newRecording } = useLocalSearchParams<{ newRecording: number }>();
   const [clipDataList, setClipDataList] = useState<ClipDetails[]>([]);
   const [newClipData, setNewClipData] = useState<ClipDetails>({
     title: '',
     artistName: '',
     artistId: '',
     artUri: '',
-    streamUrl: ''
+    streamUri: '',
+    enabled: true,
+    id: ''
   });
+  const [modalVisible, setModalVisible] = useState(false);
 
   const auth = getAuth();
   const user = auth.currentUser;
@@ -81,43 +82,46 @@ export default function Recorder(props: RecorderProps) {
     data: userResponse,
   } = useUserInfo(user);
 
+  const play = async () => {
+    player.currentTime > 0 ? await player.resume() :
+      await player.play(clipDataList.map(clip => new URL(clip.streamUri).pathname), clipDataList.map(clip => clip.enabled));
+  }
+
+  const download = async (url: string) => {
+    const localDirectory = new Directory(Paths.cache, `clips/${Date.now()}`);
+
+    if (!localDirectory.exists) {
+      localDirectory.create();
+    }
+
+    // const filePath = localDirectory.createFile(`${Date.now()}.m4a`, 'audio/mp4'); // 👈 FILE, not directory
+    // const filePath = localDirectory.
+
+    const result = await File.downloadFileAsync(url, localDirectory, { idempotent: true });
+    return result.uri
+  };
+
+  useEffect(() => {
+    const toggleClips = async () => {
+      clipDataList.forEach((clip, index) => {
+        player.toggleTrack(index, clip.enabled)
+      }
+      );
+    }
+
+    toggleClips();
+
+  }, [clipDataList])
+
   const record = async () => {
     if (recorderState.isRecording) {
       stopRecording();
     } else {
       await audioRecorder.prepareToRecordAsync({ isMeteringEnabled: true, ...RecordingPresets.HIGH_QUALITY });
       audioRecorder.record();
+      play();
     }
   };
-
-  useAudioSampleListener(player, (sample) => {
-    // Use sample.channels array for audio visualization
-
-    const frames = sample.channels[0].frames;
-
-    const fft = new FFT(1024); // window size
-    const input = new Array(1024).fill(0);
-    const output = new Array(1024).fill(0);
-
-    // each frame:
-    for (let i = 0; i < 1024; i++) input[i] = frames[i] || 0;
-
-    fft.realTransform(output, input);
-    fft.completeSpectrum(output);
-
-    // compute magnitude
-    const magnitudes = output.slice(0, output.length / 2).map(v => Math.abs(v));
-    const bass = magnitudes.slice(0, 80);
-    const mid = magnitudes.slice(80, 400);
-    const treble = magnitudes.slice(400, 512);
-
-    const avg = (arr: Array<number>) => {
-      return arr.reduce((a, b) => a + b, 0) / arr.length;
-    }
-
-    setHeightSet([[0, 0, Math.min(5 * scale * avg(bass), 50), Math.min(5 * scale * avg(mid), 50), Math.min(15 * scale * avg(treble), 50), 0, 0]]);
-
-  });
 
   useEffect(() => {
     if (recorderState.metering) {
@@ -133,10 +137,15 @@ export default function Recorder(props: RecorderProps) {
   const stopRecording = async () => {
     // The recording will be available on `audioRecorder.uri`.
     await audioRecorder.stop();
-    player.replace(audioRecorder.uri);
+    // player.replace(audioRecorder.uri);
 
     if (audioRecorder.uri) {
       setAudioUri(audioRecorder.uri);
+
+      setNewClipData({
+        ...newClipData,
+        streamUri: audioRecorder.uri,
+      })
     }
     setHeightSet([[0, 0, 0, 0, 0, 0, 0]]);
   };
@@ -153,12 +162,15 @@ export default function Recorder(props: RecorderProps) {
         allowsRecording: true,
       });
     })();
-    record();
   }, []);
 
   useEffect(() => {
-    if (randomClipResponse) {
-      setClipDataList(randomClipResponse.clipData.map(clip => ({ ...clip, artUri: clip.imageUrl })));
+    console.log('new recording' + newRecording);
+    if (randomClipResponse && newRecording == 0) {
+      setClipDataList(randomClipResponse.clipData.map(clip => ({
+        ...clip, artUri: clip.imageUrl, enabled: true,
+        streamUri: download(clip.streamUrl)
+      })));
     }
   }, [randomClipResponse])
 
@@ -169,27 +181,12 @@ export default function Recorder(props: RecorderProps) {
         artistName: userResponse.userData.name,
         artistId: user.uid,
         artUri: userResponse.imageUrl,
-        streamUrl: ''
+        streamUri: '',
+        enabled: true,
+        id: ''
       })
     }
   }, [userResponse])
-
-  useEffect(() => {
-    if (playing)
-      playMusic();
-    else
-      stopMusic();
-  }, [playing])
-
-  const playMusic = () => {
-    player.play();
-  }
-
-  const stopMusic = () => {
-    setHeightSet([[0, 0, 0, 0, 0, 0, 0]]);
-    player.seekTo(0);
-    player.pause();
-  }
 
   //call api with clip ids to get clip data.
 
@@ -205,7 +202,7 @@ export default function Recorder(props: RecorderProps) {
           "Authorization": `Bearer ${idToken}`,
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({ fileName: `${recordingName}.m4a`, mediaType: 'clip', clipIds })
+        body: JSON.stringify({ fileName: `${recordingName}.m4a`, mediaType: 'clip', clipIds: clipDataList.map(clip => clip.id).join(',') })
       });
       return response;
     }
@@ -224,7 +221,7 @@ export default function Recorder(props: RecorderProps) {
             body: file.readableStream(),
             headers: {
               "content-type": 'application/octet-stream',
-              'x-goog-meta-clip-ids': clipIds
+              'x-goog-meta-clip-ids': clipDataList.map(clip => clip.id).join(',')
             },
           });
           router.navigate('/pages/player');
@@ -252,25 +249,22 @@ export default function Recorder(props: RecorderProps) {
     transform: [{ translateX: nextPageAnimationValue.value }],
   }));
 
-
-  const etc = (<Animated.View style={animatedStyleSong}>
-
-    <Text style={styles.artistName}>Terry</Text>
-  </Animated.View>);
+  const updateClip = (index: number, updatedClip: ClipDetails) => {
+    setClipDataList((prevClips) => {
+      const newClips = [...prevClips];
+      newClips[index] = updatedClip;
+      return newClips;
+    });
+  };
 
   return (
     <View style={styles.container}>
+      <RecordCountdownModal modalVisible={modalVisible} updateModalVisible={setModalVisible} onComplete={() => record(play)}></RecordCountdownModal>
       <Header
         leftContent={leftContent}
         rightContent={rightContent}
         centerContent={undefined}
         backgroundImageSource={newClipData.artUri}
-      />
-      <TapeFeed
-        clipDetailsList={[newClipData, ...clipDataList]}
-        isPlaying={playing}
-        onClick={() => { }}
-        onCurrentlyPlayingChanged={() => { }}
       />
       <PlayerControls
         onAdd={() => { }}
@@ -278,7 +272,7 @@ export default function Recorder(props: RecorderProps) {
         isPlaying={playing}
         onNext={() => { }}
         onPrev={() => { }}
-        onRecord={() => record()}
+        onRecord={() => recorderState.isRecording ? record() : setModalVisible(true)}
         style={{ marginBottom: 50 }}
         isRecording={recorderState.isRecording}
         heights={heightSet[0]}
@@ -287,6 +281,7 @@ export default function Recorder(props: RecorderProps) {
         player={player}
         clips={[newClipData, ...clipDataList]}
         editOptions={{ onNameChange: (newName: string) => setRecordingName(newName), name: recordingName }}
+        updateClip={updateClip}
       />
 
     </View>
@@ -321,7 +316,7 @@ const styles = StyleSheet.create({
   },
   optionName: {
     color: textColor,
-    fontSize: 20,
+    fontSize: 16,
     marginBottom: 20,
     textAlign: 'center',
   },
