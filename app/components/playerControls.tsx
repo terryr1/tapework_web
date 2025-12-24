@@ -49,10 +49,8 @@ export default function PlayerControls(props: Props) {
     const player = useGlobalAudioPlayer();
     const router = useRouter();
 
-    console.log('new clips: ', props.clips);
-
     const play = async () => {
-        console.log(props.clips.forEach(clip => console.log(clip.streamUri)));
+        console.log('playing: ', player.currentTime);
         player.currentTime > 0 ? await player.resume() :
             await player.play();
     }
@@ -76,10 +74,11 @@ export default function PlayerControls(props: Props) {
                 props.clips.filter(clip => clip.streamUri).map(clip => new URL(clip.streamUri).pathname),
                 props.clips.map(clip => clip.enabled)
             );
+            
         };
 
         loadAudioFiles();
-    }, [streamUris]);
+    }, [streamUris]); 
 
     // Effect 2: Toggle tracks when enabled state changes
     useEffect(() => {

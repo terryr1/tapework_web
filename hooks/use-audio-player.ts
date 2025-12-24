@@ -26,6 +26,7 @@ export const useAudioPlayer = () => {
   };
 
   const play = async () => {
+    console.log('playing in the hook');
     await NativeAudioInterfaceModule.play();
 
     setIsPlaying(true);
@@ -35,8 +36,11 @@ export const useAudioPlayer = () => {
   const loadAudio = async (audioUris: string[], enabled: boolean[]) => {
     const count = await NativeAudioInterfaceModule.loadAudioInSync(audioUris, enabled);
     const dur = await NativeAudioInterfaceModule.getDuration();
+    const time = await NativeAudioInterfaceModule.getCurrentTime();
 
+    setCurrentTime(time);
     setDuration(dur);
+    setIsPlaying(false);
 
     return count;
   };
