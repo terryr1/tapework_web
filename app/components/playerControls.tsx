@@ -5,7 +5,8 @@ import { useEffect, useMemo } from 'react';
 import { StyleProp, StyleSheet, TextInput, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { useGlobalAudioPlayer } from './AudioPlayerContext';
 import { ClipDetails } from './mixtape/mixtape';
-import SongProgressBar from './progressBar';
+import PlaybackProgressBar from './playbackProgressBar';
+import { default as SongProgressBar } from './progressBar';
 import TapeFeed from './tapeFeed';
 import { BoldText, Text } from './text';
 
@@ -44,10 +45,13 @@ const recorderColor = '#FF2400' //#FC3158;
 export default function PlayerControls(props: Props) {
     // const [clipLocalUris, setClipLocalUris] = useState<string[]>([]);
 
-    const buttonColor = 'rgb(255,255,255,.75)';
+    const buttonColor =  'rgb(255,255,255,.75)';
     const textColor = 'rgb(255,255,255)';
     const player = useGlobalAudioPlayer();
     const router = useRouter();
+
+    console.log('current time: ', player.currentTime);
+    console.log('duration: ', player.duration);
 
     const play = async () => {
         console.log('playing: ', player.currentTime);
@@ -69,12 +73,12 @@ export default function PlayerControls(props: Props) {
     // Effect 1: Load audio when streamUri changes
     useEffect(() => {
         const loadAudioFiles = async () => {
-            console.log('loading audio files');
+            console.log('loading audio files', props.clips.filter(clip => clip.streamUri));
             await player.loadAudio(
                 props.clips.filter(clip => clip.streamUri).map(clip => new URL(clip.streamUri).pathname),
-                props.clips.map(clip => clip.enabled)
+                props.clips.filter(clip => clip.streamUri).map(clip => clip.enabled)
             );
-            
+            console.log('duration: ', player.duration);
         };
 
         loadAudioFiles();
@@ -102,7 +106,11 @@ export default function PlayerControls(props: Props) {
                 duration={props.duration}
                 currentTime={props.currentTime}
             /> */}
-            {player.duration > 0 ? (<SongProgressBar
+            {player.duration > 0 ? !props.isRecording ? <PlaybackProgressBar progress={player.currentTime / player.duration} 
+            currentTime={player.currentTime} 
+            duration={player.duration}
+            onSeek={(val) => player.seekTo(player.duration * val)}
+            style={{width: '85%', marginTop: 465, position: 'absolute', marginLeft: '7.5%'}}/> : (<SongProgressBar
                 progress={player.currentTime / player.duration} // 60% through the song
                 onSeek={async (time) => {
                     await player.seekTo(time);

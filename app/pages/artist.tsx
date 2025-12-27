@@ -93,6 +93,7 @@ export default function Artist() {
                     setCurrrentlySelectedClip(clip)
                 }}
             /> */}
+            {/** need api to get all composites for an artist? */}
             <ScrollView style={{backgroundColor: 'yellow', width: '85%'}}>
                 <TouchableOpacity>
                     <Text>

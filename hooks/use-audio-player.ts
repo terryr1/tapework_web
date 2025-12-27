@@ -15,6 +15,7 @@ export const useAudioPlayer = () => {
 
     intervalRef.current = setInterval(async () => {
       const time = await NativeAudioInterfaceModule.getCurrentTime();
+      console.log('time from native module: ', time);
       setCurrentTime(time);
 
       // Auto-stop when reaching the end
@@ -40,7 +41,6 @@ export const useAudioPlayer = () => {
 
     setCurrentTime(time);
     setDuration(dur);
-    setIsPlaying(false);
 
     return count;
   };
@@ -58,16 +58,18 @@ export const useAudioPlayer = () => {
   };
 
   const resume = async () => {
+    console.log('resuming in the hook');
     await NativeAudioInterfaceModule.resume();
     setIsPlaying(true);
     startTimeTracking();
   };
 
   const seekTo = async (timeInSeconds: number) => {
+    console.log('seek to ', timeInSeconds);
     await NativeAudioInterfaceModule.seekTo(timeInSeconds);
     setCurrentTime(timeInSeconds);
-    setIsPlaying(true);
-    startTimeTracking();
+    // setIsPlaying(true);
+    // startTimeTracking();
   };
 
   const stop = async () => {

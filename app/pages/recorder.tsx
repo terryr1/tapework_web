@@ -165,14 +165,16 @@ export default function Recorder(props: RecorderProps) {
   }, []);
 
   useEffect(() => {
-    console.log('new recording' + newRecording);
     if (randomClipResponse && newRecording == 0) {
-      setClipDataList(randomClipResponse.clipData.map(clip => ({
-        ...clip, artUri: clip.imageUrl, enabled: true,
-        streamUri: download(clip.streamUrl)
-      })));
+      const updateClips = async () => {
+        const clipsWithUrisDownloaded = await Promise.all(randomClipResponse.clipData.map(async clip =>
+          ({ ...clip, artUri: clip.imageUrl, enabled: true, streamUri: await download(clip.streamUrl) })));
+
+        setClipDataList(clipsWithUrisDownloaded);
+      };
+      updateClips();
     }
-  }, [randomClipResponse])
+  }, [randomClipResponse]);
 
   useEffect(() => {
     if (userResponse) {
@@ -252,7 +254,7 @@ export default function Recorder(props: RecorderProps) {
   const updateClip = (index: number, updatedClip: ClipDetails) => {
     setClipDataList((prevClips) => {
       const newClips = [...prevClips];
-      newClips[index] = updatedClip;
+      newClips[index - 1] = updatedClip;
       return newClips;
     });
   };
