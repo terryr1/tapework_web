@@ -6,6 +6,7 @@ declare class NativeAudioInterfaceModule extends NativeModule<NativeAudioInterfa
   PI: number;
   loadAudioInSync(audioUris: string[], enabled: boolean[]): Promise<void>;
   play(): Promise<void>;
+  setLoop(loop: boolean): Promise<void>;
   getCurrentTime(): Promise<number>;
   getDuration(): Promise<number>;
   pause(): Promise<void>;

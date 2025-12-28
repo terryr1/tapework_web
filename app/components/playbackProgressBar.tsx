@@ -7,6 +7,7 @@ type Props = {
   duration: number; // in seconds
   onSeek?: (position: number) => void;
   style?: StyleProp<ViewStyle>;
+  isRecording?: boolean;
 };
 
 // Helper function to format seconds as MM:SS
@@ -15,6 +16,8 @@ function formatTime(seconds: number): string {
   const secs = Math.floor(seconds % 60);
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
+
+const recorderColor = '#FF2400' //#FC3158;
 
 export default function PlaybackProgressBar(props: Props) {
   const [isDragging, setIsDragging] = useState(false);
@@ -53,7 +56,7 @@ export default function PlaybackProgressBar(props: Props) {
       onPanResponderRelease: () => {
         // pan.setVa();
         setIsDragging(false);
-        props.onSeek ? props.onSeek((progressXRef.current + dragXRef.current)/containerWidth.current) : null;
+        props.onSeek ? props.onSeek((progressXRef.current + dragXRef.current) / containerWidth.current) : null;
       },
     }),
   ).current;
@@ -65,7 +68,7 @@ export default function PlaybackProgressBar(props: Props) {
         const { width } = event.nativeEvent.layout;
         containerWidth.current = width;
       }}>
-      <Animated.View style={[styles.bar, { width: isDragging ? Animated.add(progressPosition, pan) : progressPosition }]} />
+      <Animated.View style={[styles.bar, { width: isDragging ? Animated.add(progressPosition, pan) : progressPosition, backgroundColor: props.isRecording ? recorderColor : 'white' }]} />
       <Text>{'bar'}</Text>
       <Animated.View
         style={{
@@ -74,7 +77,7 @@ export default function PlaybackProgressBar(props: Props) {
           bottom: -4, left: -4
         }}
         {...panResponder.panHandlers}>
-        <View style={styles.box} />
+        <View style={{ ...styles.box, backgroundColor: props.isRecording ? recorderColor : 'white' }} />
       </Animated.View>
     </View>)
 }
@@ -87,14 +90,12 @@ const styles = StyleSheet.create({
   },
   bar: {
     height: 6,
-    backgroundColor: 'white',
     borderTopLeftRadius: 5,
     borderBottomLeftRadius: 5,
   },
   box: {
     height: 15,
     width: 15,
-    backgroundColor: 'white',
     borderRadius: 15,
   },
 });

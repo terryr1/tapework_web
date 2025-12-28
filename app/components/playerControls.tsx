@@ -6,7 +6,6 @@ import { StyleProp, StyleSheet, TextInput, TouchableOpacity, View, ViewStyle } f
 import { useGlobalAudioPlayer } from './AudioPlayerContext';
 import { ClipDetails } from './mixtape/mixtape';
 import PlaybackProgressBar from './playbackProgressBar';
-import { default as SongProgressBar } from './progressBar';
 import TapeFeed from './tapeFeed';
 import { BoldText, Text } from './text';
 
@@ -45,7 +44,7 @@ const recorderColor = '#FF2400' //#FC3158;
 export default function PlayerControls(props: Props) {
     // const [clipLocalUris, setClipLocalUris] = useState<string[]>([]);
 
-    const buttonColor =  'rgb(255,255,255,.75)';
+    const buttonColor = 'rgb(255,255,255,.75)';
     const textColor = 'rgb(255,255,255)';
     const player = useGlobalAudioPlayer();
     const router = useRouter();
@@ -82,7 +81,15 @@ export default function PlayerControls(props: Props) {
         };
 
         loadAudioFiles();
-    }, [streamUris]); 
+    }, [streamUris]);
+
+    useEffect(() => {
+        props.isRecording ? player.setLoop(true) : player.setLoop(false);
+    }, [props.isRecording])
+
+    // useEffect(() => {
+    //     player.setLoop(true)
+    // }, []);
 
     // Effect 2: Toggle tracks when enabled state changes
     useEffect(() => {
@@ -106,23 +113,12 @@ export default function PlayerControls(props: Props) {
                 duration={props.duration}
                 currentTime={props.currentTime}
             /> */}
-            {player.duration > 0 ? !props.isRecording ? <PlaybackProgressBar progress={player.currentTime / player.duration} 
-            currentTime={player.currentTime} 
-            duration={player.duration}
-            onSeek={(val) => player.seekTo(player.duration * val)}
-            style={{width: '85%', marginTop: 465, position: 'absolute', marginLeft: '7.5%'}}/> : (<SongProgressBar
-                progress={player.currentTime / player.duration} // 60% through the song
-                onSeek={async (time) => {
-                    await player.seekTo(time);
-                }}
-                textColor={buttonColor}
-                trackColor={buttonColor}
-                progressColor={textColor}
-                thumbColor={textColor}
-                duration={player.duration > 0 ? player.duration : 0}
+            {player.duration > 0 ? <PlaybackProgressBar progress={player.currentTime / player.duration}
                 currentTime={player.currentTime}
-                style={{ zIndex: 100, marginLeft: '7.5%', width: '85%', position: 'absolute', marginTop: 450 }}
-            />) : <></>}
+                duration={player.duration}
+                onSeek={(val) => player.seekTo(player.duration * val)}
+                isRecording={props.isRecording}
+                style={{ width: '85%', marginTop: 465, position: 'absolute', marginLeft: '7.5%' }} /> : <></>}
 
             <TapeFeed
                 clipDetailsList={props.clips}

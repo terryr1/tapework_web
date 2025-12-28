@@ -26,6 +26,10 @@ export const useAudioPlayer = () => {
     }, 100); // Update every 100ms for smooth scrubbing
   };
 
+  const setLoop = async (loop: boolean) => {
+    await NativeAudioInterfaceModule.setLoop(loop);
+  }
+
   const play = async () => {
     console.log('playing in the hook');
     await NativeAudioInterfaceModule.play();
@@ -101,6 +105,7 @@ export const useAudioPlayer = () => {
     resume,
     seekTo,
     stop,
-    toggleTrack
+    toggleTrack,
+    setLoop
   };
 };
