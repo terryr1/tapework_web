@@ -81,3 +81,7 @@ export const addAlpha = (color: string, alpha: number): string => {
 export const primaryColor = "rgb(10,10,10)";
 //colors rgb(249,220,92), rgb(97, 110, 228), #f3722c, #43aa8b,rgb(238, 233, 206), #e5501e, '#446a6e', #413035, rgb(50, 50, 50)
 export const textColor = getLuminance(primaryColor) > 150 ? 'black' : 'white';
+
+export const getImageUrl = (uid: string) => {
+    return `https://storage.googleapis.com/tapework-uploads/images/${uid}/${uid}.jpg`
+}

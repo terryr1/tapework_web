@@ -15,9 +15,7 @@ const RecordCountdownModal = (props: Props) => {
     const [count, setCount] = useState(0);
 
     useEffect(() => {
-        console.log('in use effect updated');
         if (!props.modalVisible) return;
-        console.log('count updated');
  
         if (count === 1) {
             const timer = setTimeout(() => {
@@ -37,9 +35,7 @@ const RecordCountdownModal = (props: Props) => {
     }, [count]);
 
     useEffect(() => {
-        console.log('modal visible changed');
         if (props.modalVisible) { 
-            console.log('setting count to 3');
             setCount(3); // or 30, whatever you want
         }
     }, [props.modalVisible]);

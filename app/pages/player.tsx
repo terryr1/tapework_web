@@ -12,6 +12,7 @@ import { ClipDetails } from '../components/mixtape/mixtape';
 import PlayerControls from '../components/playerControls';
 import RecordModal from '../components/recordModal';
 import { BoldText } from '../components/text';
+import { getImageUrl } from '../constants';
 
 export const FFT_SIZE = 512;
 export const GROUP_QUANTITY = 32;
@@ -61,8 +62,11 @@ export default function Player() {
   useEffect(() => {
     if (randomClipResponse) {
       const updateClips = async () => {
-        const clipsWithUrisDownloaded = await Promise.all(randomClipResponse.clipData.map(async clip =>
-          ({ ...clip, artUri: clip.imageUrl, enabled: true, streamUri: await download(clip.streamUrl) })));
+        const clipsWithUrisDownloaded = await Promise.all(randomClipResponse.clipData.map(async clip => {
+          console.log(getImageUrl(clip.artistId));
+          return { ...clip, artUri: getImageUrl(clip.artistId), enabled: true, streamUri: await download(clip.streamUrl) }
+        })
+        );
 
         setClips(clipsWithUrisDownloaded);
       };

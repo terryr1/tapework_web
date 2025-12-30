@@ -18,6 +18,7 @@ export default function Header(props: Props) {
         <View style={[styles.container, props.style]}>
             <StatusBar barStyle={getLuminance(accentColor) > 100 ? 'dark-content' : 'light-content'}></StatusBar>
             <ImageBackground source={{ uri: props.backgroundImageSource }} // ➡️ Use 'source' prop for the image URI
+                blurRadius={0}
                 style={{
                     position: 'absolute',
                     width: '100%',

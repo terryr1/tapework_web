@@ -1,5 +1,7 @@
+import Color from 'color';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, PanResponder, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { Animated, PanResponder, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { Text } from './text';
 
 type Props = {
   progress: number; // 0 to 1
@@ -37,9 +39,6 @@ export default function PlaybackProgressBar(props: Props) {
     PanResponder.create({
       onMoveShouldSetPanResponder: () => true,
       onPanResponderMove: (_, { dx }) => {
-        console.log('progress', progressXRef.current);
-        console.log('dx: ', dx);
-        console.log('min: ', progressXRef.current + dx)
         const clampedDx = Math.min(
           Math.max(dx, -progressXRef.current),
           containerWidth.current - progressXRef.current
@@ -63,22 +62,33 @@ export default function PlaybackProgressBar(props: Props) {
 
 
   return (
-    <View style={[{ ...styles.container }, props.style]}
-      onLayout={(event) => {
-        const { width } = event.nativeEvent.layout;
-        containerWidth.current = width;
-      }}>
-      <Animated.View style={[styles.bar, { width: isDragging ? Animated.add(progressPosition, pan) : progressPosition, backgroundColor: props.isRecording ? recorderColor : 'white' }]} />
-      <Text>{'bar'}</Text>
-      <Animated.View
-        style={{
-          transform: [{ translateX: isDragging ? Animated.add(progressPosition, pan) : progressPosition }],
-          position: 'absolute',
-          bottom: -4, left: -4
-        }}
-        {...panResponder.panHandlers}>
-        <View style={{ ...styles.box, backgroundColor: props.isRecording ? recorderColor : 'white' }} />
-      </Animated.View>
+    <View style={[styles.wrapper, props.style]}>
+      {/* Current time */}
+      <Text style={[styles.timeText, { color: 'white' }]}>
+        {formatTime(props.currentTime)}
+      </Text>
+      <View style={[{ ...styles.container, backgroundColor: props.isRecording ? Color(recorderColor).alpha(.4).hexa() : 'rgba(255,255,255,.4)' }]}
+        onLayout={(event) => {
+          const { width } = event.nativeEvent.layout;
+          containerWidth.current = width;
+        }}>
+
+        <Animated.View style={[styles.bar, { width: isDragging ? Animated.add(progressPosition, pan) : progressPosition, backgroundColor: props.isRecording ? recorderColor : 'white' }]} />
+        <Animated.View
+          style={{
+            transform: [{ translateX: isDragging ? Animated.add(progressPosition, pan) : progressPosition }],
+            position: 'absolute',
+            bottom: -4, left: -4
+          }}
+          {...panResponder.panHandlers}>
+          <View style={{ ...styles.box, backgroundColor: props.isRecording ? recorderColor : 'white' }} />
+        </Animated.View>
+
+      </View>
+      {/* Duration */}
+      <Text style={[styles.timeText, { color: 'white', textAlign: 'right' }]}>
+        {formatTime(props.duration)}
+      </Text>
     </View>)
 }
 
@@ -87,6 +97,7 @@ const styles = StyleSheet.create({
     height: 6,
     backgroundColor: 'rgba(255,255,255,.4)',
     borderRadius: 5,
+    flex: 1
   },
   bar: {
     height: 6,
@@ -95,7 +106,20 @@ const styles = StyleSheet.create({
   },
   box: {
     height: 15,
-    width: 15,
-    borderRadius: 15,
+    width: 5,
+    borderRadius: 5,
+  },
+  timeText: {
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
+    minWidth: 40,
+    // backgroundColor: 'red'
+  },
+  wrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    justifyContent: 'space-between',
+    // backgroundColor: 'green'
   },
 });

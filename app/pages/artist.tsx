@@ -1,14 +1,16 @@
 import { useAudioPlayer } from '@/hooks/use-audio-player';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { Directory, File, Paths } from 'expo-file-system';
 import { useRouter } from 'expo-router';
 import { getAuth } from "firebase/auth";
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
-import { useRandomClip, useUserInfo } from '../api/tapeworkFunctions';
+import { useArtistClips, useClip, useRandomClip, useUserInfo } from '../api/tapeworkFunctions';
 import Header from '../components/header';
 import { ClipDetails } from '../components/mixtape/mixtape';
-import PlayerControls from '../components/playerControls';
-import { BoldText, Text } from '../components/text';
+import PlayerControls2 from '../components/playerControlsView2';
+import { BoldText } from '../components/text';
+import { getImageUrl } from '../constants';
 
 export const FFT_SIZE = 512;
 export const GROUP_QUANTITY = 32;
@@ -19,7 +21,7 @@ const scale = .5;//Platform.OS === 'android' ? .5 : 1;
 export default function Artist() {
     const player = useAudioPlayer();
     const [playing, setPlaying] = useState(false);
-    const [clips, setClips] = useState([{ streamUrl: '', title: '', artistName: '', artistId: '', artUri: '', id: '' }]);
+    const [clips, setClips] = useState<ClipDetails[]>([{ streamUri: '', title: '', artistName: '', artistId: '', artUri: '', id: '', enabled: false }]);
     const [menuOpen, setMenuOpen] = useState(false);
     const [selectedFeed, setSelectedFeed] = useState('discover');
     const router = useRouter();
@@ -27,8 +29,8 @@ export default function Artist() {
     const [userInfo, setUserInfo] = useState();
     const auth = getAuth();
     const user = auth.currentUser;
-
-
+    const [artistId, setArtistId] = useState('');
+    const [clipId, setClipId] = useState('');
 
     if (!user) {
         throw new Error("User not signed in");
@@ -39,22 +41,65 @@ export default function Artist() {
     } = useUserInfo(user);
 
     const {
+        data: artistClipsResponse,
+    } = useArtistClips(user, artistId);
+
+    const {
         data: randomClipResponse,
         isLoading,
         isFetching,
         refetch,
     } = useRandomClip(user);
 
+    const {
+        data: clipResponse,
+    } = useClip(user, clipId);
+
+    const download = async (url: string) => {
+        const clipsDir = new Directory(Paths.cache, 'clips');
+
+        if (!clipsDir.exists) {
+            clipsDir.create(); // 👈 parent first
+        }
+        const localDirectory = new Directory(Paths.cache, `clips/${Date.now()}`);
+
+        if (!localDirectory.exists) {
+            localDirectory.create();
+        }
+
+        const result = await File.downloadFileAsync(url, localDirectory, { idempotent: true });
+        return result.uri
+    };
+
+    useEffect(() => {
+
+    }, []);
+
     useEffect(() => {
         if (randomClipResponse) {
-            setClips(randomClipResponse.clipData.map(clip => ({ ...clip, artUri: clip.imageUrl })));
+            console.log(randomClipResponse.compositeData);
+            setClipId(randomClipResponse.compositeData.id)
         }
-    }, [randomClipResponse])
+    }, [randomClipResponse]);
+
+    useEffect(() => {
+        if (clipResponse) {
+            const updateClips = async () => {
+                const clipsWithUrisDownloaded = await Promise.all(clipResponse.clipData.map(async clip =>
+                    ({ ...clip, artUri: getImageUrl(clip.artistId), enabled: true, streamUri: await download(clip.streamUrl) })));
+
+                setClips(clipsWithUrisDownloaded);
+                setArtistId(clipResponse.compositeData.artistId);
+            };
+
+            updateClips();
+        }
+
+    }, [clipResponse]);
 
     useEffect(() => {
         if (userResponse) {
             setUserInfo(userResponse);
-            console.log(userResponse);
         }
     }, [userResponse])
 
@@ -73,6 +118,16 @@ export default function Artist() {
         <TouchableOpacity onPress={() => setMenuOpen(true)} >
             <Ionicons name="add" size={25} color={textColor} style={{ padding: 6, borderRadius: 6 }} />
         </TouchableOpacity>
+
+    const mockSongs = ['song 1', 'song 2', 'song 3', 'song 4', 'song 5'];
+
+    const updateClip = (index: number, updatedClip: ClipDetails) => {
+        setClips((prevClips) => {
+            const newClips = [...prevClips];
+            newClips[index] = updatedClip;
+            return newClips;
+        });
+    };
 
     return (
         <View style={styles.container}>
@@ -94,27 +149,19 @@ export default function Artist() {
                 }}
             /> */}
             {/** need api to get all composites for an artist? */}
-            <ScrollView style={{backgroundColor: 'yellow', width: '85%'}}>
-                <TouchableOpacity>
-                    <Text>
-                        text 1
-                    </Text>
-                </TouchableOpacity>
-                <TouchableOpacity>
-                    <Text>
-                        
-                    </Text>
-                </TouchableOpacity>
-                <TouchableOpacity>
-                    <Text>
-                        
-                    </Text>
-                </TouchableOpacity>
+            <ScrollView style={styles.scrollContainer}>
+                {artistClipsResponse ? artistClipsResponse.data.map((artistClip, index) => (
+                    <TouchableOpacity key={index} onPress={() => {
+                        console.log(artistClip);
+                        setClipId(artistClip.compositeId)
+                    }}>
+                        <BoldText style={styles.clipText}>{artistClip.compositeData.title}</BoldText>
+                    </TouchableOpacity>
+                )) : <></>}
             </ScrollView>
-            <PlayerControls
+            <PlayerControls2
                 onAdd={() => { }}
-                onPlayChange={(state: boolean) =>
-                    setPlaying(state)}
+                onPlayChange={(state: boolean) => setPlaying(state)}
                 isPlaying={false}
                 onNext={() => { }}
                 onPrev={() => { }}
@@ -127,8 +174,7 @@ export default function Artist() {
                 currentTime={player.currentTime}
                 duration={player.duration}
                 player={player}
-                clips={clips}
-            />
+                clips={clips} updateClip={updateClip} />
         </View>
     );
 
@@ -151,4 +197,13 @@ const styles = StyleSheet.create({
         // borderRadius: 5,
         // padding: 5
     },
+    scrollContainer: {
+        width: '85%',
+        marginTop: 0
+    },
+    clipText: {
+        color: 'white',
+        marginBottom: 15,
+        fontSize: 16
+    }
 });

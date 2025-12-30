@@ -49,9 +49,6 @@ export default function PlayerControls(props: Props) {
     const player = useGlobalAudioPlayer();
     const router = useRouter();
 
-    console.log('current time: ', player.currentTime);
-    console.log('duration: ', player.duration);
-
     const play = async () => {
         console.log('playing: ', player.currentTime);
         player.currentTime > 0 ? await player.resume() :
@@ -72,12 +69,10 @@ export default function PlayerControls(props: Props) {
     // Effect 1: Load audio when streamUri changes
     useEffect(() => {
         const loadAudioFiles = async () => {
-            console.log('loading audio files', props.clips.filter(clip => clip.streamUri));
             await player.loadAudio(
                 props.clips.filter(clip => clip.streamUri).map(clip => new URL(clip.streamUri).pathname),
                 props.clips.filter(clip => clip.streamUri).map(clip => clip.enabled)
             );
-            console.log('duration: ', player.duration);
         };
 
         loadAudioFiles();

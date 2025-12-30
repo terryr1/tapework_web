@@ -27,7 +27,7 @@ import { ClipDetails } from '../components/mixtape/mixtape';
 import PlayerControls from '../components/playerControls';
 import RecordCountdownModal from '../components/recordCountdownModal';
 import { Text } from '../components/text';
-import { textColor } from '../constants';
+import { getImageUrl, textColor } from '../constants';
 
 export const FFT_SIZE = 512;
 export const GROUP_QUANTITY = 32;
@@ -86,6 +86,8 @@ export default function Recorder(props: RecorderProps) {
     player.currentTime > 0 ? await player.resume() :
       await player.play(clipDataList.map(clip => new URL(clip.streamUri).pathname), clipDataList.map(clip => clip.enabled));
   }
+
+  //loop length is player.duration
 
   const download = async (url: string) => {
     const localDirectory = new Directory(Paths.cache, `clips/${Date.now()}`);
@@ -168,7 +170,7 @@ export default function Recorder(props: RecorderProps) {
     if (randomClipResponse && newRecording == 0) {
       const updateClips = async () => {
         const clipsWithUrisDownloaded = await Promise.all(randomClipResponse.clipData.map(async clip =>
-          ({ ...clip, artUri: clip.imageUrl, enabled: true, streamUri: await download(clip.streamUrl) })));
+          ({ ...clip, artUri: getImageUrl(clip.artistId), enabled: true, streamUri: await download(clip.streamUrl) })));
 
         setClipDataList(clipsWithUrisDownloaded);
       };
@@ -182,7 +184,7 @@ export default function Recorder(props: RecorderProps) {
         title: 'New Recording',
         artistName: userResponse.userData.name,
         artistId: user.uid,
-        artUri: userResponse.imageUrl,
+        artUri: getImageUrl(user.uid),
         streamUri: '',
         enabled: true,
         id: ''

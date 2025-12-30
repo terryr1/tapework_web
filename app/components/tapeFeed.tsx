@@ -9,6 +9,7 @@ type Props = {
     onClick: Function;
     onCurrentlyPlayingChanged: Function;
     updateClip: Function;
+    widthPercentage?: number
 };
 
 // ref https://github.com/catalinmiron/react-native-advanced-stack-flatlist-carousel/blob/master/App.js
@@ -22,7 +23,7 @@ export default function TapeFeed(props: Props) {
         props.clipDetailsList.length > 0 ?
             (<View style={[styles.container, props.style]}>
                 <Mixtape
-                    widthPercentage={.85}
+                    widthPercentage={props.widthPercentage ? props.widthPercentage : .85}
                     clipDetailsList={props.clipDetailsList}
                     style={{ marginHorizontal: 30 }}
                     onClick={() => props.onClick(props.clipDetailsList[0].artistId)}
