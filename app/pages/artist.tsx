@@ -408,10 +408,6 @@ export default function Artist(props: ArtistProps) {
                     </Text>
                 )}
 
-                {isOwnPage && songs.length > 0 && (
-                    <Text style={styles.hintText}>Swipe left on a tape to delete it</Text>
-                )}
-
                 {songs.map((song: any, index: number) => {
                     const data = song.compositeData || {};
                     const isCurrent = song.compositeId === clipId;
@@ -586,11 +582,6 @@ const styles = StyleSheet.create({
         fontWeight: '700',
         color: 'rgba(255,255,255,0.35)',
         letterSpacing: 0.8,
-        marginBottom: 6,
-    },
-    hintText: {
-        color: 'rgba(255,255,255,0.3)',
-        fontSize: 11,
         marginBottom: 6,
     },
     emptyText: {
