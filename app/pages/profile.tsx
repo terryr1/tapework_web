@@ -11,7 +11,6 @@ import {
     Pressable,
     ScrollView,
     StyleSheet,
-    Switch,
     TextInput,
     TouchableOpacity,
     View,
@@ -21,6 +20,7 @@ import { getPhotoReviewState, useUserInfo, waitForPhotoReview } from '../api/tap
 import { useNowPlaying } from '../components/NowPlayingContext';
 import { useGlobalAudioPlayer } from '../components/AudioPlayerContext';
 import Header from '../components/header';
+import MaterialSwitch from '../components/materialSwitch';
 import { BoldText, Text } from '../components/text';
 import { bumpImageVersion, getImageUrl, iconSize, textColor } from '../constants';
 import { MaterialSymbol, SYMBOL_SIZE } from '../components/materialSymbols';
@@ -307,17 +307,11 @@ export default function Profile() {
                         accessibilityRole="switch"
                         accessibilityState={{ checked: blockExplicit }}
                     >
-                        <View style={{ flex: 1 }}>
-                            <Text style={styles.settingText}>Block explicit content</Text>
-                            <Text style={styles.settingHint}>
-                                Hides songs marked explicit. Explicit images are never allowed.
-                            </Text>
-                        </View>
-                        <Switch
+                        <Text style={styles.settingText}>Block explicit content</Text>
+                        <MaterialSwitch
                             value={blockExplicit}
                             onValueChange={toggleBlockExplicit}
-                            trackColor={{ true: '#FF2400', false: 'rgba(255,255,255,0.2)' }}
-                            ios_backgroundColor="rgba(255,255,255,0.2)"
+                            accessibilityLabel="Block explicit content"
                         />
                     </Pressable>
                 </View>
@@ -455,11 +449,6 @@ const styles = StyleSheet.create({
         fontSize: 15,
         color: '#fff',
         fontFamily: 'Quicksand_400Regular',
-    },
-    settingHint: {
-        fontSize: 12,
-        color: 'rgba(255,255,255,0.45)',
-        marginTop: 3,
     },
 });
 
