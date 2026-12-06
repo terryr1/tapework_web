@@ -97,7 +97,10 @@ export default function Recorder(props: RecorderProps) {
   const [saveSuccess, setSaveSuccess] = useState(false);
 
   const auth = getAuth();
-  const user = auth.currentUser;
+  // The user this screen opened with. Kept for the screen's lifetime: right
+  // after sign-out the screen can render once more before it closes, and
+  // reading auth.currentUser then (null) would crash it.
+  const [user] = useState(() => auth.currentUser);
 
   if (!user) {
     throw new Error("User not signed in");

@@ -21,6 +21,8 @@ then rotated about the reel's center, 8pt in from the edge at the app's
 Usage:
     python3 scripts/make-app-icon.py flat    <Quicksand_600SemiBold.ttf> <output.png>
     python3 scripts/make-app-icon.py layered <Quicksand_600SemiBold.ttf> <output AppIcon.icon dir>
+    python3 scripts/make-app-icon.py splash  <Quicksand_600SemiBold.ttf> assets/images/splash-icon.png
+           (launch screen: red reel, white letters, transparent; shown on black)
 
 Needs Pillow (pip install pillow). The font comes from the
 @expo-google-fonts/quicksand npm package (600SemiBold/Quicksand_600SemiBold.ttf).
@@ -141,6 +143,21 @@ def make_flat(font_path: str, out_path: str) -> None:
     print(f"Wrote {out_path} ({ICON_SIZE}x{ICON_SIZE})")
 
 
+def make_splash(font_path: str, out_path: str) -> None:
+    """The launch screen logo: the reel in red with white letters, on
+    transparency. app.json puts it on black, which shows through the hole."""
+    reel, letters = draw_reel_and_letters(font_path)
+    red_reel = Image.new("RGBA", reel.size, ACCENT_RED + (255,))
+    red_reel.putalpha(reel.getchannel("A"))
+    splash = Image.new("RGBA", reel.size, (0, 0, 0, 0))
+    splash.alpha_composite(red_reel)
+    splash.alpha_composite(letters)
+    # Trim to the reel, so app.json's imageWidth is the reel's width
+    splash = splash.crop(splash.getbbox())
+    splash.save(out_path, "PNG")
+    print(f"Wrote {out_path} ({splash.width}x{splash.height})")
+
+
 def srgb(rgb) -> str:
     """Icon Composer color string, e.g. srgb:1.00000,0.14118,0.00000,1.00000"""
     r, g, b = (component / 255 for component in rgb)
@@ -189,7 +206,8 @@ def make_layered(font_path: str, out_dir: str) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4 or sys.argv[1] not in ("flat", "layered"):
+    modes = {"flat": make_flat, "layered": make_layered, "splash": make_splash}
+    if len(sys.argv) != 4 or sys.argv[1] not in modes:
         sys.exit(__doc__)
     mode, font, out = sys.argv[1:]
-    (make_flat if mode == "flat" else make_layered)(font, out)
+    modes[mode](font, out)

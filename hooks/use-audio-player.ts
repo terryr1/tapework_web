@@ -20,6 +20,13 @@ export const useAudioPlayer = () => {
   const [isPlaying, setIsPlaying] = useState(false);
   const intervalRef = useRef(0);
   const scrubbingRef = useRef(false);
+  // Looping songs (the recorder) never end
+  const loopRef = useRef(false);
+  // Counts songs that played to the end on their own, so the screen in
+  // charge can move on to the next song
+  const [endedCount, setEndedCount] = useState(0);
+  // Set when a song ends on its own: the next song that loads starts playing
+  const autoplayNextRef = useRef(false);
 
   // Start time tracking when playing
   const startTimeTracking = async () => {
@@ -27,7 +34,7 @@ export const useAudioPlayer = () => {
       clearInterval(intervalRef.current);
     }
 
-    intervalRef.current = setInterval(async () => {
+    const myInterval: any = setInterval(async () => {
       // While scrubbing, the reel drives currentTime directly
       if (scrubbingRef.current) return;
 
@@ -36,15 +43,33 @@ export const useAudioPlayer = () => {
 
       // Auto-stop when reaching the end
       const dur = await NativeAudioInterfaceModule.getDuration();
-      if (time >= dur) {
-        stop();
+      if (dur > 0 && time >= dur) {
+        // Stop ticking first, so a tick already in flight can't end it twice
+        if (intervalRef.current !== myInterval) return;
+        clearInterval(intervalRef.current);
+        intervalRef.current = 0;
+        await stop();
+        if (!loopRef.current) {
+          autoplayNextRef.current = true;
+          setEndedCount((n) => n + 1);
+        }
       }
     }, 100); // Update every 100ms for smooth scrubbing
+    intervalRef.current = myInterval;
   };
 
   const setLoop = async (loop: boolean) => {
+    loopRef.current = loop;
     await NativeAudioInterfaceModule.setLoop(loop);
   }
+
+  // True once after a song ended on its own (then cleared), so the song
+  // loaded next plays without a tap
+  const consumeAutoplay = () => {
+    const value = autoplayNextRef.current;
+    autoplayNextRef.current = false;
+    return value;
+  };
 
   const play = async () => {
     console.log('playing in the hook');
@@ -175,6 +200,8 @@ export const useAudioPlayer = () => {
     setLoop,
     beginScrub,
     scrubTo,
-    endScrub
+    endScrub,
+    endedCount,
+    consumeAutoplay
   };
 };

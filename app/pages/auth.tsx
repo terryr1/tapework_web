@@ -23,7 +23,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQueryClient } from '@tanstack/react-query';
 import { preloadSong } from '../api/mediaCache';
 import { SAVED_SONG_KEY } from '../components/NowPlayingContext';
-import { getRandomClipUrl, useUserInfo } from '../api/tapeworkFunctions';
+import { getPhotoReviewState, getRandomClipUrl, useUserInfo, waitForPhotoReview } from '../api/tapeworkFunctions';
 import { Reel } from '../components/mixtape/reel';
 import PlaybackProgressBar from '../components/playbackProgressBar';
 import { controlsBottomPadding } from '../components/tabBar';
@@ -130,6 +130,12 @@ export default function Auth() {
             return response;
         }
 
+        // To tell when the server has checked the new photo
+        const signedInUser = auth.currentUser;
+        const reviewBefore = signedInUser
+            ? await getPhotoReviewState(signedInUser)
+            : { updatedAt: 0, rejectedAt: 0 };
+
         getUploadUrl()
             .then(async response => {
                 const data = await response.json(); // <-- Parse the JSON body
@@ -154,6 +160,17 @@ export default function Auth() {
                     });
 
                     console.log('finished upload');
+                    if (!response.ok) throw new Error(`upload failed (${response.status})`);
+
+                    // The server checks the photo for explicit content
+                    // before using it. Take it off the screen if it's refused.
+                    if (signedInUser) {
+                        const review = await waitForPhotoReview(signedInUser, reviewBefore);
+                        if (review === 'rejected') {
+                            setImage(null);
+                            Alert.alert('Photo not allowed', "This photo can't be used because it may contain explicit content. Please choose another.");
+                        }
+                    }
                 } catch (error) {
                     console.log(error);
                 }

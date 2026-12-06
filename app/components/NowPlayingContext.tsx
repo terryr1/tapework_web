@@ -53,12 +53,15 @@ export function NowPlayingProvider({ children }: { children: React.ReactNode }) 
     // Which song is current, so an older song's downloads finishing late
     // can't replace a newer one
     const songToken = useRef(0);
+    // A song has been shown for the current user (so restoring is skipped)
+    const hasShown = useRef(false);
     const authUser = useAuthUser();
     const uid = authUser && authUser !== 'loading' ? authUser.uid : null;
 
     const display = useCallback((response: any, onFail?: () => void) => {
         const id = response?.compositeData?.id;
         if (!response?.clipData || !id) return false;
+        hasShown.current = true;
         setCompositeId(id);
         setCompositeData(response.compositeData);
         const token = ++songToken.current;
@@ -77,6 +80,22 @@ export function NowPlayingProvider({ children }: { children: React.ReactNode }) 
         }
     }, [display, uid]);
 
+    // Signed out, or someone else signed in: start over, so the next person
+    // doesn't see the previous person's song
+    const lastUid = useRef<string | null | undefined>(undefined);
+    useEffect(() => {
+        if (authUser === 'loading') return;
+        if (lastUid.current !== undefined && lastUid.current !== uid) {
+            songToken.current++; // drop any song still downloading
+            hasShown.current = false;
+            setCompositeId('');
+            setCompositeData(undefined);
+            setClips([EMPTY_CLIP]);
+            setRestoreDone(false);
+        }
+        lastUid.current = uid;
+    }, [authUser, uid]);
+
     // Put last time's song back once we know who's signed in
     useEffect(() => {
         if (authUser === 'loading' || restoreDone) return;
@@ -87,7 +106,7 @@ export function NowPlayingProvider({ children }: { children: React.ReactNode }) 
         let cancelled = false;
         AsyncStorage.getItem(SAVED_SONG_KEY)
             .then((saved) => {
-                if (cancelled || !saved || songToken.current > 0) return;
+                if (cancelled || !saved || hasShown.current) return;
                 const { uid: savedUid, response } = JSON.parse(saved);
                 if (savedUid !== uid) return;
                 // If its audio can't be loaded any more (not cached and its
@@ -105,7 +124,7 @@ export function NowPlayingProvider({ children }: { children: React.ReactNode }) 
         return () => {
             cancelled = true;
         };
-    }, [authUser, uid]);
+    }, [authUser, uid, restoreDone]);
 
     const updateClip = useCallback((index: number, clip: ClipDetails) => {
         setClips((prev) => {

@@ -19,6 +19,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGlobalAudioPlayer } from './AudioPlayerContext';
+import { ownsPlayback, usePlaybackOwner } from './playbackOwner';
 import { ClipDetails } from './mixtape/mixtape';
 import PlaybackProgressBar from './playbackProgressBar';
 import TapeFeed from './tapeFeed';
@@ -66,6 +67,16 @@ export default function PlayerControls(props: Props) {
     const player = useGlobalAudioPlayer();
     const router = useRouter();
     const isFocused = useIsFocused();
+    // A song that ends on its own moves on to the next one
+    const ownerId = usePlaybackOwner(isFocused, player.endedCount, () => {
+        // Only the feed and song lists play on; elsewhere (the recorder,
+        // sign-in) the song just stops
+        if (props.continuePlayingOnSongChange && !props.isRecording) {
+            props.onNext();
+        } else {
+            player.consumeAutoplay();
+        }
+    });
     // Opens pages inside the current tab, keeping the tab bar
     const tabPath = useTabPath();
     const insets = useSafeAreaInsets();
@@ -165,7 +176,9 @@ export default function PlayerControls(props: Props) {
             clipsWithAudio.map(clip => new URL(clip.streamUri).pathname),
             clipsWithAudio.map(clip => clip.enabled)
         );
-        if (continuePlaying && wasPlaying && clipsWithAudio.length > 0) {
+        // A song that ended on its own moves on to this one, playing
+        const afterEnd = continuePlaying && player.consumeAutoplay();
+        if (continuePlaying && (wasPlaying || afterEnd) && clipsWithAudio.length > 0) {
             await player.play();
         }
     };
@@ -175,7 +188,9 @@ export default function PlayerControls(props: Props) {
     useEffect(() => {
         // Only the screen in view loads audio. Every tab shows the same song
         // (NowPlayingContext), so the ones in the background just display it.
-        if (!isFocused) return;
+        // (The screen in charge also loads while out of view, so a song that
+        // ended can move on to the next one, e.g. with settings open.)
+        if (!isFocused && !ownsPlayback(ownerId)) return;
         if (getLoadedSongKey() === streamUris) return;
         loadSong(!!props.continuePlayingOnSongChange);
     }, [streamUris]);

@@ -1,5 +1,4 @@
 import { useGlobalAudioPlayer } from '../components/AudioPlayerContext';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { requestRecordingPermissionsAsync } from 'expo-audio';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
@@ -13,6 +12,7 @@ import { preloadSong } from '../api/mediaCache';
 import { getArtistClips, getPrevClip, getRandomClipUrl, useLike, useRandomClip } from '../api/tapeworkFunctions';
 import { MaterialSymbol, SYMBOL_SIZE } from '../components/materialSymbols';
 import ReportModal from '../components/reportModal';
+import FeedbackModal from '../components/feedbackModal';
 import SearchOverlay from '../components/searchOverlay';
 import Header, { setFallbackBackground } from '../components/header';
 import { ClipDetails } from '../components/mixtape/mixtape';
@@ -44,12 +44,16 @@ export default function Player() {
   const insets = useSafeAreaInsets();
   const [currentlySelectedClip, setCurrrentlySelectedClip] = useState<ClipDetails>(clips[0]);
   const auth = getAuth();
-  const user = auth.currentUser;
+  // The user this screen opened with. Kept for the screen's lifetime: right
+  // after sign-out the screen can render once more before it closes, and
+  // reading auth.currentUser then (null) would crash it.
+  const [user] = useState(() => auth.currentUser);
   // The song on screen, for "record over it" and the like heart
   const currentCompositeId = nowPlaying.compositeId;
   const currentCompositeData = nowPlaying.compositeData;
   const [search, setSearch] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const { liked, toggleLike } = useLike(user, currentCompositeId, currentCompositeData);
 
   if (!user) {
@@ -219,7 +223,7 @@ export default function Player() {
                 <BoldText style={[styles.dropdownItemText, selected && styles.dropdownItemTextSelected]}>
                   {opt === 'discover' ? 'All' : 'Following'}
                 </BoldText>
-                {selected && <Ionicons name="checkmark" size={18} color="#FF2400" />}
+                {selected && <MaterialSymbol name="check" size={20} color="#FF2400" />}
               </Pressable>
             );
           })}
@@ -235,12 +239,25 @@ export default function Player() {
             }}
           >
             <BoldText style={[styles.dropdownItemText, styles.dropdownItemDestructive]}>Report this song</BoldText>
-            <Ionicons name="flag-outline" size={18} color="#FF2400" />
+            <MaterialSymbol name="flag" size={20} color="#FF2400" />
+          </Pressable>
+
+          {/* Message the team */}
+          <Pressable
+            style={({ pressed }) => [styles.dropdownItem, pressed && styles.dropdownItemPressed]}
+            onPress={() => {
+              setFeedMenuOpen(false);
+              setFeedbackOpen(true);
+            }}
+          >
+            <BoldText style={styles.dropdownItemText}>Send feedback</BoldText>
+            <MaterialSymbol name="feedback" size={20} color="#111" />
           </Pressable>
         </View>
       </Modal>
 
       <ReportModal visible={reportOpen} onClose={() => setReportOpen(false)} compositeId={currentCompositeId} />
+      <FeedbackModal visible={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
 
       <Header
         leftContent={headerLeft}

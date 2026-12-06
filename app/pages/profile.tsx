@@ -5,6 +5,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { getAuth, signOut } from 'firebase/auth';
 import { useEffect, useState } from 'react';
 import {
+    ActivityIndicator,
     Alert,
     Image,
     Pressable,
@@ -15,7 +16,7 @@ import {
     View,
 } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
-import { useUserInfo } from '../api/tapeworkFunctions';
+import { getPhotoReviewState, useUserInfo, waitForPhotoReview } from '../api/tapeworkFunctions';
 import { useNowPlaying } from '../components/NowPlayingContext';
 import { useGlobalAudioPlayer } from '../components/AudioPlayerContext';
 import Header from '../components/header';
@@ -29,7 +30,10 @@ const TERMS_URL = 'https://tapework-4d285.web.app/terms';
 
 export default function Profile() {
     const auth = getAuth();
-    const user = auth.currentUser;
+    // The user this screen opened with. Kept for the screen's lifetime: right
+    // after sign-out the screen can render once more before it closes, and
+    // reading auth.currentUser then (null) would crash it.
+    const [user] = useState(() => auth.currentUser);
     const router = useRouter();
     const player = useGlobalAudioPlayer();
     const [editing, setEditing] = useState(false);
@@ -37,6 +41,8 @@ export default function Profile() {
     const [handle, setHandle] = useState('');
     const [saving, setSaving] = useState(false);
     const [avatarUrl, setAvatarUrl] = useState(() => getImageUrl(user?.uid ?? ''));
+    // While the server checks a new photo for explicit content
+    const [checkingPhoto, setCheckingPhoto] = useState(false);
 
     if (!user) {
         throw new Error('User not signed in');
@@ -72,6 +78,8 @@ export default function Profile() {
         const ext = uri.split('.').pop();
         const fileName = `${user.uid}.${ext}`;
         try {
+            // To tell when the server has checked the new photo
+            const reviewBefore = await getPhotoReviewState(user);
             const urlRes = await fetch('https://tapework-6sddqqy7.uc.gateway.dev/get-upload-url', {
                 method: 'POST',
                 headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
@@ -87,10 +95,24 @@ export default function Profile() {
             });
             // fetch doesn't throw on a rejected upload, so check the status
             if (!putRes.ok) throw new Error(`upload failed (${putRes.status}): ${await putRes.text()}`);
+            // The server checks the photo for explicit content before
+            // publishing it; show it once it's approved
+            setCheckingPhoto(true);
+            const review = await waitForPhotoReview(user, reviewBefore);
+            setCheckingPhoto(false);
+            if (review === 'rejected') {
+                Alert.alert('Photo not allowed', "This photo can't be used because it may contain explicit content. Please choose another.");
+                return;
+            }
+            if (review === 'timeout') {
+                Alert.alert('Still checking your photo', "It'll show up here once it's approved.");
+                return;
+            }
             bumpImageVersion(user.uid);
             setAvatarUrl(getImageUrl(user.uid));
             refreshEverywhere();
         } catch (e) {
+            setCheckingPhoto(false);
             console.error('Image upload error', e);
             Alert.alert('Photo not updated', 'The upload failed. Please try again.');
         }
@@ -140,9 +162,13 @@ export default function Profile() {
             return;
         }
 
+        // Forget this account's saved data (profile, lists, likes), so the
+        // next person to sign in doesn't see any of it
+        queryClient.clear();
+
         // Sign out first (otherwise the auth screen still sees the user and
-        // bounces back to the feed), then immediately clear the stack so the
-        // feed/artist/recorder screens, which throw without a user, unmount.
+        // bounces back to the feed), then go to the sign-in page. The tabs
+        // close because no one is signed in; dismissAll closes this page.
         if (router.canDismiss()) {
             router.dismissAll();
         }
@@ -197,6 +223,11 @@ export default function Profile() {
                     activeOpacity={editing ? 0.7 : 1}
                 >
                     <Image source={{ uri: avatarUri }} style={styles.avatar} />
+                    {checkingPhoto && (
+                        <View style={[styles.avatar, styles.avatarChecking]}>
+                            <ActivityIndicator color="#fff" />
+                        </View>
+                    )}
                     {editing && (
                         <View style={styles.avatarEditBadge}>
                             <Ionicons name="pencil" size={12} color="#fff" />
@@ -287,6 +318,14 @@ const styles = StyleSheet.create({
         height: 88,
         borderRadius: 44,
         backgroundColor: '#333',
+    },
+    avatarChecking: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        backgroundColor: 'rgba(0,0,0,0.55)',
+        alignItems: 'center',
+        justifyContent: 'center',
     },
     avatarEditBadge: {
         position: 'absolute',

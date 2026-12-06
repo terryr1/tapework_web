@@ -94,6 +94,35 @@ const getUserInfo = async (user: User | null) => {
     return data;
 }
 
+/** The photo-review fields on your user doc, to compare before and after an upload */
+export const getPhotoReviewState = async (user: User) => {
+    const data = await getUserInfo(user).catch(() => null);
+    return {
+        updatedAt: data?.userData?.imageUpdatedAt ?? 0,
+        rejectedAt: data?.userData?.imageRejectedAt ?? 0,
+    };
+};
+
+/**
+ * After uploading a profile photo: the server checks it for explicit content
+ * before publishing it. Waits for the outcome (up to `timeoutMs`).
+ * `before` is getPhotoReviewState() from just before the upload.
+ */
+export const waitForPhotoReview = async (
+    user: User,
+    before: { updatedAt: number; rejectedAt: number },
+    timeoutMs = 30000,
+): Promise<'approved' | 'rejected' | 'timeout'> => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        const now = await getPhotoReviewState(user);
+        if (now.rejectedAt > before.rejectedAt) return 'rejected';
+        if (now.updatedAt > before.updatedAt) return 'approved';
+    }
+    return 'timeout';
+};
+
 export function useUserInfo(user: User | null, enabled = true) {
     return useQuery({
         queryKey: ['userInfo', user?.uid],

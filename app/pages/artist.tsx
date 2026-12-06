@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTabPath } from '../components/tabBar';
 import { getAuth } from "firebase/auth";
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, LayoutChangeEvent, Pressable, ScrollView, StyleSheet, TouchableOpacity, UIManager, View } from 'react-native';
+import { ActivityIndicator, Alert, LayoutChangeEvent, Pressable, ScrollView, StyleSheet, TouchableOpacity, UIManager, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useQueryClient } from '@tanstack/react-query';
 import { preloadSong } from '../api/mediaCache';
@@ -52,7 +52,10 @@ export default function Artist(props: ArtistProps) {
     const [currentlySelectedClip, setCurrrentlySelectedClip] = useState<ClipDetails>(clips[0]);
     const [userInfo, setUserInfo] = useState();
     const auth = getAuth();
-    const user = auth.currentUser;
+    // The user this screen opened with. Kept for the screen's lifetime: right
+    // after sign-out the screen can render once more before it closes, and
+    // reading auth.currentUser then (null) would crash it.
+    const [user] = useState(() => auth.currentUser);
     // songId: opened from a song in search; select and play it
     const { artistId: routeParamArtistId, songId: routeSongId } =
         useLocalSearchParams<{ artistId: string; songId?: string }>();
@@ -126,22 +129,55 @@ export default function Artist(props: ArtistProps) {
         data: clipResponse,
     } = useClip(user, requestedId);
 
-    const subscribe = async () => {
-        const idToken = await auth.currentUser?.getIdToken();
-        console.log(idToken);
+    // Follow state comes with the artist's song list
+    useEffect(() => {
+        if (typeof artistClipsResponse?.followerCount === 'number') {
+            setSubscriberCount(artistClipsResponse.followerCount);
+        }
+        if (typeof artistClipsResponse?.isFollowing === 'boolean') {
+            setIsSubscribed(artistClipsResponse.isFollowing);
+        }
+    }, [artistClipsResponse]);
 
-        fetch(`https://tapework-6sddqqy7.uc.gateway.dev/new-subscription?artistId=${artistId}`, {
-            method: "POST",
-            headers: {
-                "Authorization": `Bearer ${idToken}`,
-                "Content-Type": "application/json"
-            },
-        }).then(() => {
-            setIsSubscribed(true);
-            setSubscriberCount(prev => (prev ?? 0) + 1);
-        })
-            .catch((error) => console.log(error));
-    }
+    // Follow, or unfollow when already following. Updates the button at once
+    // and puts it back if the request fails.
+    const setFollowing = async (follow: boolean) => {
+        const before = { following: isSubscribed, count: subscriberCount };
+        setIsSubscribed(follow);
+        setSubscriberCount((prev) => Math.max(0, (prev ?? 0) + (follow ? 1 : -1)));
+        try {
+            const idToken = await user.getIdToken();
+            const res = await fetch(`https://tapework-6sddqqy7.uc.gateway.dev/new-subscription?artistId=${encodeURIComponent(artistId)}`, {
+                method: "POST",
+                headers: {
+                    "Authorization": `Bearer ${idToken}`,
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ unfollow: !follow }),
+            });
+            if (!res.ok) throw new Error(`follow failed (${res.status})`);
+            const result = await res.json();
+            setIsSubscribed(!!result.following);
+            if (typeof result.followerCount === 'number') setSubscriberCount(result.followerCount);
+            queryClient.invalidateQueries({ queryKey: ['artistClips', user.uid, artistId] });
+        } catch (error) {
+            console.warn(error);
+            setIsSubscribed(before.following);
+            setSubscriberCount(before.count);
+            Alert.alert(follow ? "Couldn't follow" : "Couldn't unfollow", 'Please try again.');
+        }
+    };
+
+    const subscribe = () => {
+        if (!isSubscribed) {
+            setFollowing(true);
+            return;
+        }
+        Alert.alert(`Unfollow ${pageArtistName || 'this artist'}?`, undefined, [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Unfollow', style: 'destructive', onPress: () => setFollowing(false) },
+        ]);
+    };
 
     useEffect(() => {
 
@@ -224,6 +260,52 @@ export default function Artist(props: ArtistProps) {
             setUserInfo(userResponse);
         }
     }, [userResponse])
+
+    // --- Deleting your own tapes (long-press a row on your page) ---
+    const isOwnPage = !isLiked && user.uid === artistId;
+
+    const deleteTape = async (song: any) => {
+        const compositeId = song.compositeId;
+        const wasCurrent = compositeId === clipId;
+        try {
+            const idToken = await user.getIdToken();
+            const res = await fetch('https://tapework-6sddqqy7.uc.gateway.dev/delete-composite', {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${idToken}`,
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ compositeId }),
+            });
+            if (!res.ok) throw new Error(`delete failed (${res.status})`);
+        } catch (error) {
+            console.warn(error);
+            Alert.alert("Couldn't delete the tape", 'Please try again.');
+            return;
+        }
+        // Move off the deleted song before it leaves the list
+        if (wasCurrent) {
+            if (songs.length > 1) {
+                playNextSong();
+            } else {
+                await globalPlayer.stop();
+            }
+        }
+        // Gone from the list at once, then refreshed from the server
+        const key = ['artistClips', user.uid, artistId];
+        queryClient.setQueryData(key, (old: any) =>
+            old?.data ? { ...old, data: old.data.filter((s: any) => s.compositeId !== compositeId) } : old);
+        queryClient.invalidateQueries({ queryKey: key });
+        queryClient.invalidateQueries({ queryKey: ['likedClips'] });
+    };
+
+    const confirmDelete = (song: any) => {
+        const title = song.compositeData?.title || 'Untitled';
+        Alert.alert(`Delete "${title}"?`, 'This removes the tape for everyone. It can\'t be undone.', [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Delete', style: 'destructive', onPress: () => deleteTape(song) },
+        ]);
+    };
 
     // Tabs have no back button; a pushed artist page goes back where it came
     // from. The You tab has settings there instead (full screen, no tab bar).
@@ -325,6 +407,10 @@ export default function Artist(props: ArtistProps) {
                     </Text>
                 )}
 
+                {isOwnPage && songs.length > 0 && (
+                    <Text style={styles.hintText}>Press and hold a tape to delete it</Text>
+                )}
+
                 {songs.map((song: any, index: number) => {
                     const data = song.compositeData || {};
                     const isCurrent = song.compositeId === clipId;
@@ -356,6 +442,7 @@ export default function Artist(props: ArtistProps) {
                                 setPlayOnLoad(true);
                                 setClipId(song.compositeId);
                             }}
+                            onLongPress={isOwnPage ? () => confirmDelete(song) : undefined}
                             style={({ pressed }) => [
                                 styles.songRow,
                                 isCurrent && styles.songRowCurrent,
@@ -490,6 +577,11 @@ const styles = StyleSheet.create({
         fontWeight: '700',
         color: 'rgba(255,255,255,0.35)',
         letterSpacing: 0.8,
+        marginBottom: 6,
+    },
+    hintText: {
+        color: 'rgba(255,255,255,0.3)',
+        fontSize: 11,
         marginBottom: 6,
     },
     emptyText: {
