@@ -342,11 +342,18 @@ export default function Artist(props: ArtistProps) {
 
     // Someone else's page: follow. Your own page: + to start a new recording.
     const headerRight = isLiked ? null : user.uid !== artistId ? (
-        <TouchableOpacity onPress={() => subscribe()} hitSlop={10}>
-            {isSubscribed
-                ? <BoldText style={{ fontSize: 13, color: 'rgba(255,255,255,0.7)' }}>Following ✓</BoldText>
-                : <MaterialSymbol name="person_add" size={SYMBOL_SIZE.personAdd} color={textColor} />
-            }
+        <TouchableOpacity
+            onPress={() => subscribe()}
+            hitSlop={10}
+            accessibilityLabel={isSubscribed ? 'Following. Tap to unfollow' : 'Follow'}
+        >
+            {/* Following: filled person with a check, like a selected tab */}
+            <MaterialSymbol
+                name={isSubscribed ? 'person_check' : 'person_add'}
+                size={SYMBOL_SIZE.personAdd}
+                color={textColor}
+                filled={isSubscribed}
+            />
         </TouchableOpacity>
     ) : (
         <TouchableOpacity
