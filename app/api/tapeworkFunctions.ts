@@ -154,10 +154,8 @@ export function useSearchArtists(user: User | null, searchTerm: string, enabled 
 }
 
 // --- Likes ---
-// Called on the function URLs directly: the API gateway's config doesn't
-// have these routes yet (see openapi/tapework-api.yaml in tapework_service).
-// The functions check the Firebase sign-in themselves.
-const FUNCTIONS_URL = 'https://us-central1-tapework-4d285.cloudfunctions.net';
+// Through the API gateway, like every other call
+const GATEWAY_URL = 'https://tapework-6sddqqy7.uc.gateway.dev';
 
 type LikedSong = { compositeId: string; compositeData: any };
 type LikedClipsResponse = { data: LikedSong[] };
@@ -166,7 +164,7 @@ const likedClipsKey = (uid?: string) => ['likedClips', uid];
 
 const getLikedClips = async (user: User): Promise<LikedClipsResponse> => {
     const idToken = await user.getIdToken();
-    const response = await fetch(`${FUNCTIONS_URL}/getLikedClips`, {
+    const response = await fetch(`${GATEWAY_URL}/get-liked-clips`, {
         headers: { "Authorization": `Bearer ${idToken}` },
     });
     if (!response.ok) throw new Error(`getLikedClips failed (${response.status})`);
@@ -194,7 +192,7 @@ export function useToggleLike(user: User | null) {
     return useMutation({
         mutationFn: async ({ compositeId, liked }: { compositeId: string; liked: boolean; compositeData?: any }) => {
             const idToken = await user?.getIdToken();
-            const response = await fetch(`${FUNCTIONS_URL}/likeClip`, {
+            const response = await fetch(`${GATEWAY_URL}/like-clip`, {
                 method: "POST",
                 headers: {
                     "Authorization": `Bearer ${idToken}`,
