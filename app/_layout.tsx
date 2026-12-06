@@ -1,3 +1,5 @@
+// First, so Firebase (with saved sign-in) is set up before any screen uses it
+import '@/services/firebase';
 import { Quicksand_400Regular, Quicksand_600SemiBold, useFonts } from '@expo-google-fonts/dev';
 import { DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import {
@@ -10,17 +12,26 @@ import 'react-native-reanimated';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { AudioPlayerProvider } from './components/AudioPlayerContext';
 import { ColorProvider, useAccentColor } from './components/ColorContext';
+import { NowPlayingProvider } from './components/NowPlayingContext';
 import { primaryColor } from './constants';
 
-export const unstable_settings = {
-  anchor: '(tabs)',
-};
+
+// Created once for the whole app. It used to be created inside RootLayout, so
+// every re-render of the root (e.g. when fonts finish loading) threw away all
+// cached API data and every screen refetched from scratch.
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      // Cached data is shown instantly; refresh it quietly after 15 minutes
+      staleTime: 15 * 60 * 1000,
+      gcTime: 60 * 60 * 1000,
+    },
+  },
+});
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
   const { accentColor } = useAccentColor();
-
-  const queryClient = new QueryClient();
 
   let [fontsLoaded] = useFonts({
     Quicksand_600SemiBold,
@@ -50,6 +61,8 @@ export default function RootLayout() {
       <ThemeProvider value={MyTheme}>
         <ColorProvider>
           <AudioPlayerProvider>
+            {/* The song every player screen shows, kept in sync across tabs */}
+            <NowPlayingProvider>
             <Stack
               screenOptions={{
                 contentStyle: { backgroundColor: primaryColor },
@@ -58,9 +71,13 @@ export default function RootLayout() {
               <Stack.Screen name="pages/auth" options={{ headerShown: false }} />
               <Stack.Screen name="index" options={{ headerShown: false }} />
               <Stack.Screen name="pages/artist" options={{ headerShown: false }} />
+              {/* Feed | Liked | You, with the tab bar */}
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="pages/player" options={{ headerShown: false }} />
               <Stack.Screen name="pages/recorder" options={{ headerShown: false }} />
+              <Stack.Screen name="pages/profile" options={{ headerShown: false }} />
             </Stack>
+            </NowPlayingProvider>
           </AudioPlayerProvider>
         </ColorProvider>
       </ThemeProvider>

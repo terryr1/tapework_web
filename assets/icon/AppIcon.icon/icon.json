@@ -1,0 +1,48 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "solid": "srgb:1.00000,0.14118,0.00000,1.00000"
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "solid": "srgb:1.00000,0.14118,0.00000,1.00000"
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "Reel",
+      "layers": [
+        {
+          "name": "Letters",
+          "image-name": "Letters.png",
+          "glass": false
+        },
+        {
+          "name": "Reel",
+          "image-name": "Reel.png",
+          "glass": true
+        }
+      ],
+      "lighting": "combined",
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      },
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared",
+    "circles": [
+      "watchOS"
+    ]
+  }
+}

@@ -1,13 +1,30 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import Color from 'color';
-import { useRouter } from 'expo-router';
-import { useEffect, useMemo } from 'react';
-import { StyleProp, StyleSheet, TextInput, TouchableOpacity, View, ViewStyle } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useIsFocused } from '@react-navigation/native';
+import { useTabPath } from './tabBar';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getLoadedSongKey, setLoadedSongKey } from '../api/mediaCache';
+import {
+    Animated,
+    Keyboard,
+    KeyboardEvent,
+    Platform,
+    Pressable,
+    StyleProp,
+    StyleSheet,
+    TextInput,
+    TouchableOpacity,
+    View,
+    ViewStyle,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGlobalAudioPlayer } from './AudioPlayerContext';
 import { ClipDetails } from './mixtape/mixtape';
 import PlaybackProgressBar from './playbackProgressBar';
 import TapeFeed from './tapeFeed';
 import { BoldText, Text } from './text';
+import TransportControls from './transportControls';
+import { useControlsBottomPadding } from './tabBar';
 
 type Player = {
     currentTime: number;
@@ -26,9 +43,13 @@ type Props = {
     onRecord: Function;
     onNext: Function;
     onPrev: Function;
-    onAdd: Function;
+    onAdd: Function; // like / unlike the current song
+    liked?: boolean; // whether the current song is liked (fills the heart)
     isPlaying: boolean;
     isRecording: boolean;
+    // Recorder: a take has started (record tapped, countdown running or
+    // recording). Hides the playback controls until it's done.
+    takeInProgress?: boolean;
     heights: Array<number>;
     currentTime: number;
     duration: number;
@@ -36,18 +57,76 @@ type Props = {
     clips: ClipDetails[];
     updateClip: Function;
     editOptions?: EditOptions;
+    // When the song changes while playing, start the new one automatically
+    continuePlayingOnSongChange?: boolean;
 };
 
-const recorderColor = '#FF2400' //#FC3158;
-
-//FC3D39
 export default function PlayerControls(props: Props) {
-    // const [clipLocalUris, setClipLocalUris] = useState<string[]>([]);
-
-    const buttonColor = 'rgb(255,255,255,.75)';
     const textColor = 'rgb(255,255,255)';
     const player = useGlobalAudioPlayer();
     const router = useRouter();
+    const isFocused = useIsFocused();
+    // Opens pages inside the current tab, keeping the tab bar
+    const tabPath = useTabPath();
+    const insets = useSafeAreaInsets();
+    // Above the tab bar inside the tabs, above the home indicator elsewhere
+    const bottomPadding = useControlsBottomPadding();
+
+    // --- Keep the editable title above the keyboard (recorder) ---
+    // When the keyboard opens, slide this whole player area up just enough
+    // that the title field clears it, in step with the keyboard's animation,
+    // and slide it back down when the keyboard closes.
+    // Recorder: hide the progress bar and play/pause until there's audio with
+    // a length, and again while a new take is recording
+    const recorderHidesPlayback =
+        !!props.editOptions && (player.duration <= 0 || props.isRecording || !!props.takeInProgress);
+
+    const titleInputRef = useRef<TextInput>(null);
+    const [titleFocused, setTitleFocused] = useState(false);
+    const keyboardShift = useRef(new Animated.Value(0)).current;
+    const currentShift = useRef(0);
+
+    useEffect(() => {
+        if (!props.editOptions) return;
+
+        const animateTo = (value: number, duration?: number) => {
+            currentShift.current = value;
+            Animated.timing(keyboardShift, {
+                toValue: value,
+                duration: duration || 250,
+                useNativeDriver: true,
+            }).start();
+        };
+
+        const onShow = (event: KeyboardEvent) => {
+            const keyboardTop = event.endCoordinates.screenY;
+            const input = titleInputRef.current;
+            if (!input) return;
+            // Measured on screen, including any shift already applied
+            input.measureInWindow((_x, y, _width, height) => {
+                const overlap = y + height + 16 - keyboardTop;
+                // Keyboard height can change while open (e.g. predictive bar),
+                // so adjust from the current shift instead of from zero
+                const next = Math.min(currentShift.current - overlap, 0);
+                if (next !== currentShift.current) {
+                    animateTo(next, event.duration);
+                }
+            });
+        };
+
+        const onHide = (event: KeyboardEvent) => animateTo(0, event?.duration);
+
+        // iOS fires "will" events so the slide matches the keyboard's own
+        // animation; Android only has "did" events
+        const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+        const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+        const showSub = Keyboard.addListener(showEvent, onShow);
+        const hideSub = Keyboard.addListener(hideEvent, onHide);
+        return () => {
+            showSub.remove();
+            hideSub.remove();
+        };
+    }, [!!props.editOptions]);
 
     const play = async () => {
         console.log('playing: ', player.currentTime);
@@ -66,17 +145,51 @@ export default function PlayerControls(props: Props) {
         [props.clips]
     );
 
-    // Effect 1: Load audio when streamUri changes
-    useEffect(() => {
-        const loadAudioFiles = async () => {
-            await player.loadAudio(
-                props.clips.filter(clip => clip.streamUri).map(clip => new URL(clip.streamUri).pathname),
-                props.clips.filter(clip => clip.streamUri).map(clip => clip.enabled)
-            );
-        };
+    // Loads this screen's song into the shared player. `continuePlaying`:
+    // start the new song if one was playing (next/prev on the feed).
+    const loadSong = async (continuePlaying: boolean) => {
+        // Read before loading: loading always pauses
+        const wasPlaying = player.isPlaying;
+        const clipsWithAudio = props.clips.filter(clip => clip.streamUri);
+        // A new song shows its art before its audio has downloaded. While
+        // any track is still downloading (it has a server URL but no local
+        // file yet), keep the current song: loading now would stop it and
+        // lose "keep playing" for the next. A song with no tracks at all,
+        // like a brand-new recording, loads empty so the player resets to 0.
+        const stillDownloading = props.clips.some(clip => !clip.streamUri && (clip as any).streamUrl);
+        if (stillDownloading) return;
 
-        loadAudioFiles();
+        // Mark first (before awaiting) so the focus check below sees it
+        setLoadedSongKey(streamUris);
+        await player.loadAudio(
+            clipsWithAudio.map(clip => new URL(clip.streamUri).pathname),
+            clipsWithAudio.map(clip => clip.enabled)
+        );
+        if (continuePlaying && wasPlaying && clipsWithAudio.length > 0) {
+            await player.play();
+        }
+    };
+
+    // Effect 1: Load audio when this screen's song changes. Skip if the
+    // shared player already holds exactly this song, so it keeps playing.
+    useEffect(() => {
+        // Only the screen in view loads audio. Every tab shows the same song
+        // (NowPlayingContext), so the ones in the background just display it.
+        if (!isFocused) return;
+        if (getLoadedSongKey() === streamUris) return;
+        loadSong(!!props.continuePlayingOnSongChange);
     }, [streamUris]);
+
+    // Coming back to this screen (e.g. from the recorder): the shared player
+    // may hold another screen's song, so put this screen's song back. Paused;
+    // nothing auto-plays on return.
+    useFocusEffect(
+        useCallback(() => {
+            if (getLoadedSongKey() !== streamUris) {
+                loadSong(false);
+            }
+        }, [streamUris])
+    );
 
     useEffect(() => {
         props.isRecording ? player.setLoop(true) : player.setLoop(false);
@@ -88,6 +201,8 @@ export default function PlayerControls(props: Props) {
 
     // Effect 2: Toggle tracks when enabled state changes
     useEffect(() => {
+        // Mutes apply to the loaded song, so only from the screen in view
+        if (!isFocused) return;
         const toggleClips = async () => {
             console.log('toggling clips');
             for (let index = 0; index < props.clips.length; index++) {
@@ -101,111 +216,158 @@ export default function PlayerControls(props: Props) {
     }, [enabledStates]);
 
     return (
-        <View style={[styles.container, props.style]}>
-            {/* <Visualizer
-                style={{ bottom: 20, zIndex: 0, position: 'absolute', width: '55%', pointerEvents: 'none' }}
-                heights={props.heights}
-                duration={props.duration}
-                currentTime={props.currentTime}
-            /> */}
-            {player.duration > 0 ? <PlaybackProgressBar progress={player.currentTime / player.duration}
-                currentTime={player.currentTime}
-                duration={player.duration}
-                onSeek={(val) => player.seekTo(player.duration * val)}
-                isRecording={props.isRecording}
-                style={{ width: '85%', marginTop: 465, position: 'absolute', marginLeft: '7.5%' }} /> : <></>}
+        <Animated.View
+            style={[
+                styles.container,
+                { paddingBottom: bottomPadding, transform: [{ translateY: keyboardShift }] },
+                props.style,
+            ]}
+        >
+            {/* Takes all the space between the header and the song title and
+                centers the art in it, so the gaps above and below are equal */}
+            <View style={styles.artArea}>
+                <TapeFeed
+                    clipDetailsList={props.clips}
+                    isPlaying={player.isPlaying}
+                    updateClip={props.updateClip}
+                    scrubbable={!props.isRecording}
+                    onClick={(clip: ClipDetails) => { }}
+                    onCurrentlyPlayingChanged={(clip: ClipDetails) => {
 
-            <TapeFeed
-                clipDetailsList={props.clips}
-                isPlaying={player.isPlaying}
-                style={{ marginBottom: 20 }}
-                updateClip={props.updateClip}
-                onClick={(clip: ClipDetails) => { }}
-                onCurrentlyPlayingChanged={(clip: ClipDetails) => {
-
-                }}
-            />
+                    }}
+                />
+            </View>
 
             <View style={styles.songContainer}>
                 <View style={styles.songTextWrapper}>
-                    <TouchableOpacity onPress={() => router.navigate({
-                        pathname: `/pages/artist`
-                    })}>
-                        {props.editOptions ?
-                            (<TextInput style={{ ...styles.songName, color: textColor }} onChangeText={text => props.editOptions.onNameChange(text)} value={props.editOptions.name} ></TextInput>) :
-                            (<BoldText style={{ ...styles.songName, color: textColor }} numberOfLines={1}>{props.clips.length > 0 ? props.clips[0].title : ''}</BoldText>)}
-                        <Text style={{ ...styles.artistName, color: Color(textColor).alpha(0.75).string() }} numberOfLines={1}>{props.clips.length > 0 ? props.clips[0].artistName : ''}</Text>
-                    </TouchableOpacity>
-                </View>
-            </View>
-            <View style={styles.controlContainer}>
-                <View style={styles.controls}>
-                    <TouchableOpacity onPress={() => props.onRecord()}>
-                        <View style={styles.recorderButton}>
-                            {props.isRecording ? <Ionicons name="stop-circle-outline" size={35} color={recorderColor} /> : <Ionicons name="ellipse" size={35} color={recorderColor} />}
+                    {props.editOptions ? (
+                        // Recorder: an editable name. Pencil + underline make it
+                        // read as a field; tapping anywhere on it starts editing.
+                        <View style={{ alignSelf: 'stretch' }}>
+                            <Pressable
+                                onPress={() => titleInputRef.current?.focus()}
+                                style={styles.titleField}
+                            >
+                                <TextInput
+                                    ref={titleInputRef}
+                                    style={[styles.songName, styles.titleInput]}
+                                    onChangeText={text => props.editOptions?.onNameChange(text)}
+                                    value={props.editOptions.name}
+                                    placeholder="Name your recording"
+                                    placeholderTextColor="rgba(255,255,255,0.4)"
+                                    returnKeyType="done"
+                                    onSubmitEditing={() => Keyboard.dismiss()}
+                                    onFocus={() => setTitleFocused(true)}
+                                    onBlur={() => setTitleFocused(false)}
+                                    selectionColor="#FF2400"
+                                />
+                            </Pressable>
+                            <Text style={{ ...styles.artistName, color: Color(textColor).alpha(0.75).string() }} numberOfLines={1}>{props.clips.length > 0 ? props.clips[0].artistName : ''}</Text>
                         </View>
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => props.onPrev()}>
-                        <Ionicons name="play-skip-back" size={30} color={buttonColor} />
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={async () => {
-                        player.isPlaying ? await player.pause() : await play()
-                        props.onPlayChange(!player.isPlaying);
-                    }}>
-                        {player.isPlaying ? (<Ionicons name="pause-circle" size={75} color={textColor} />) :
-                            (<Ionicons name="play-circle" size={75} color={textColor} />)}
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => props.onNext()}>
-                        <Ionicons name="play-skip-forward" size={30} color={buttonColor} />
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => props.onAdd()}>
-                        <Ionicons name="add" size={35} color={buttonColor} />
-                    </TouchableOpacity>
+                    ) : (
+                        <TouchableOpacity onPress={() => router.navigate({
+                            pathname: tabPath('artist'),
+                            params: { artistId: props.clips[0]?.artistId }
+                        })}>
+                            <BoldText style={{ ...styles.songName, color: textColor }} numberOfLines={1}>{props.clips.length > 0 ? props.clips[0].title : ''}</BoldText>
+                            <Text style={{ ...styles.artistName, color: Color(textColor).alpha(0.75).string() }} numberOfLines={1}>{props.clips.length > 0 ? props.clips[0].artistName : ''}</Text>
+                        </TouchableOpacity>
+                    )}
                 </View>
             </View>
-        </View>
+
+            {/* Always rendered so the layout doesn't jump when the song finishes
+                loading. On the recorder it's hidden (invisible and untouchable,
+                but still taking its space) until there's audio with a length. */}
+            <View
+                style={recorderHidesPlayback && styles.progressHidden}
+                pointerEvents={recorderHidesPlayback ? 'none' : 'auto'}
+            >
+                <PlaybackProgressBar
+                    progress={player.duration > 0 ? player.currentTime / player.duration : 0}
+                    currentTime={player.currentTime}
+                    duration={player.duration}
+                    onSeek={(val) => player.duration > 0 && player.seekTo(player.duration * val)}
+                    isRecording={props.isRecording}
+                    style={styles.progress}
+                />
+            </View>
+
+            <TransportControls
+                isPlaying={player.isPlaying}
+                isRecording={props.isRecording}
+                // Recorder: always the record button; play/pause only once
+                // there's audio with a length; never prev/next/add
+                show={props.editOptions ? {
+                    prev: false,
+                    next: false,
+                    add: false,
+                    playPause: !recorderHidesPlayback,
+                } : undefined}
+                onRecord={() => props.onRecord()}
+                onPrev={() => props.onPrev()}
+                onPlayPause={async () => {
+                    player.isPlaying ? await player.pause() : await play();
+                    props.onPlayChange(!player.isPlaying);
+                }}
+                onNext={() => props.onNext()}
+                onAdd={() => props.onAdd()}
+                liked={props.liked}
+            />
+        </Animated.View>
     );
 
 }
 
 const styles = StyleSheet.create({
+    // Fills the screen below the header (each screen sets its header to its
+    // own height), so the art area below can center the art
     container: {
         width: '100%',
+        flex: 1,
+        // Above the header's button row (zIndex 20), so when the keyboard
+        // slides this area up, the art goes over the header, not under it
+        zIndex: 30,
     },
-    controlContainer: {
-        width: '100%',
-        alignItems: 'center',
-    },
-    controls: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        width: '85%',
-        alignItems: 'center',
-        zIndex: 50,
-        marginBottom: 0
+    artArea: {
+        flex: 1,
+        justifyContent: 'center',
+        // Never closer than this to the header or the title on short screens
+        paddingVertical: 16,
     },
     songContainer: {
         alignItems: 'center',
-        zIndex: 20,
-        // marginLeft: '5%',
-        marginBottom: '20%'
+    },
+    // Editable title (recorder): plain text like the feed's title, with a
+    // "Name your recording" placeholder when empty. Fixed at the full width,
+    // so typing never resizes it (resizing per keystroke made the text jump).
+    titleField: {
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    titleInput: {
+        flex: 1,
+        paddingVertical: 0,
+        color: '#fff',
     },
     songTextWrapper: {
         width: '85%',
         alignItems: 'flex-start',
     },
-    recorderButton: {
-        width: 42,
-        height: 42,
-        position: 'relative',
-        alignItems: 'center',
-        justifyContent: 'center'
+    // Margins are 14pt smaller on each side than the visual gap, because the
+    // progress bar's touch area adds that much invisible height around it.
+    progressHidden: {
+        opacity: 0,
+    },
+    progress: {
+        width: '85%',
+        alignSelf: 'center',
+        marginTop: 10,
+        marginBottom: 2,
     },
     songName: {
         fontSize: 24,
         fontWeight: '500',
-        marginLeft: '0%',
-        marginTop: '5%',
         textAlign: 'left',
         letterSpacing: -0.5,
         fontFamily: 'Quicksand_600SemiBold',
@@ -216,12 +378,8 @@ const styles = StyleSheet.create({
     artistName: {
         fontSize: 16,
         fontWeight: '400',
-        marginLeft: '0%',
-        marginTop: '2%',
+        marginTop: 4,
         textAlign: 'left',
         letterSpacing: .3
-        // marginTop: 5,
-        // zIndex: 5,
-        // backgroundColor: 'red',
     },
 });

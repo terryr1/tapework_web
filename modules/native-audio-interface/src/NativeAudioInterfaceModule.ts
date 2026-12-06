@@ -15,8 +15,18 @@ declare class NativeAudioInterfaceModule extends NativeModule<NativeAudioInterfa
   setValueAsync(value: string): Promise<void>;
   stop(): Promise<void>;
   isPlaying(): Promise<boolean>;
+  // How loud 7 frequency bands are right now, bass first (raw, 0 = silent).
+  // Synchronous. Only in builds made after it was added.
+  getLevels?(): number[];
+  // Seconds from rendering audio to hearing it (route latency + one buffer).
+  // Synchronous. Only in builds made after it was added.
+  getOutputLatency?(): number;
   getDominantColor(imageUri: string): Promise<string>;
   toggleTrack(index: number, enabled: boolean): Promise<void>;
+  // Reel scrubbing (iOS only). rate is signed speed: 1 = normal forward, -1 = normal backward.
+  beginScrub(): void;
+  scrubTo(timeInSeconds: number, rate: number): void;
+  endScrub(timeInSeconds: number): void;
 }
 
 // This call loads the native module object from the JSI.

@@ -8,8 +8,12 @@
     "scheme": "com.tapework",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
-    "platforms": ["ios", "android"],
+    "platforms": [
+      "ios",
+      "android"
+    ],
     "ios": {
+      "icon": "./assets/icon/AppIcon.icon",
       "supportsTablet": true,
       "bundleIdentifier": "com.tapework",
       "entitlements": {
@@ -18,7 +22,13 @@
         ]
       },
       "infoPlist": {
+        "UIBackgroundModes": [
+          "audio"
+        ],
         "ITSAppUsesNonExemptEncryption": false
+      },
+      "runtimeVersion": {
+        "policy": "fingerprint"
       }
     },
     "android": {
@@ -61,7 +71,7 @@
         }
       ],
       "expo-font",
-      "react-native-audio-api",
+      "expo-apple-authentication",
       "expo-web-browser",
       [
         "expo-image-picker",
@@ -79,6 +89,9 @@
       "eas": {
         "projectId": "d3e8e9d6-2ff8-491e-b5ad-f996c863cdef"
       }
+    },
+    "updates": {
+      "url": "https://u.expo.dev/d3e8e9d6-2ff8-491e-b5ad-f996c863cdef"
     }
   }
 }

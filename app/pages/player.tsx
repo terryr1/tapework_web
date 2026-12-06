@@ -1,18 +1,24 @@
-import { useAudioPlayer } from '@/hooks/use-audio-player';
+import { useGlobalAudioPlayer } from '../components/AudioPlayerContext';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { requestRecordingPermissionsAsync } from 'expo-audio';
-import { Directory, File, Paths } from 'expo-file-system';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
+import { useTabPath } from '../components/tabBar';
 import { getAuth } from "firebase/auth";
-import { useEffect, useState } from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
-import { useRandomClip } from '../api/tapeworkFunctions';
-import Header from '../components/header';
+import React, { useEffect, useRef, useState } from 'react';
+import { FlatList, Modal, Pressable, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNowPlaying } from '../components/NowPlayingContext';
+import { preloadSong } from '../api/mediaCache';
+import { getArtistClips, getPrevClip, getRandomClipUrl, useLike, useRandomClip } from '../api/tapeworkFunctions';
+import { MaterialSymbol, SYMBOL_SIZE } from '../components/materialSymbols';
+import ReportModal from '../components/reportModal';
+import SearchOverlay from '../components/searchOverlay';
+import Header, { setFallbackBackground } from '../components/header';
 import { ClipDetails } from '../components/mixtape/mixtape';
 import PlayerControls from '../components/playerControls';
-import RecordModal from '../components/recordModal';
-import { BoldText } from '../components/text';
-import { getImageUrl } from '../constants';
+import { BoldText, Text } from '../components/text';
+import { getImageUrl, iconSize } from '../constants';
 
 export const FFT_SIZE = 512;
 export const GROUP_QUANTITY = 32;
@@ -21,126 +27,240 @@ const textColor = 'white';
 const scale = .5;//Platform.OS === 'android' ? .5 : 1;
 
 export default function Player() {
-  const player = useAudioPlayer();
+  // The app's one shared player. (A screen's own useAudioPlayer() stops
+  // the music when the screen closes.)
+  const player = useGlobalAudioPlayer();
   const [playing, setPlaying] = useState(false);
-  const [clips, setClips] = useState<ClipDetails[]>([{ id: '', streamUri: '', title: '', artistName: '', artistId: '', artUri: '', enabled: true }]);
+  // The shared song: the same one the Liked and You tabs show
+  const nowPlaying = useNowPlaying();
+  const clips = nowPlaying.clips;
   const [menuOpen, setMenuOpen] = useState(false);
-  const [selectedFeed, setSelectedFeed] = useState('discover');
+  const [feedMenuOpen, setFeedMenuOpen] = useState(false);
+  const [selectedFeed, setSelectedFeed] = useState<'discover' | 'following'>('discover');
   const router = useRouter();
+    // Opens pages inside the current tab, keeping the tab bar
+    const tabPath = useTabPath();
+  const queryClient = useQueryClient();
+  const insets = useSafeAreaInsets();
   const [currentlySelectedClip, setCurrrentlySelectedClip] = useState<ClipDetails>(clips[0]);
   const auth = getAuth();
   const user = auth.currentUser;
-  const [showModal, setShowModal] = useState(false);
+  // The song on screen, for "record over it" and the like heart
+  const currentCompositeId = nowPlaying.compositeId;
+  const currentCompositeData = nowPlaying.compositeData;
+  const [search, setSearch] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const { liked, toggleLike } = useLike(user, currentCompositeId, currentCompositeData);
 
   if (!user) {
     throw new Error("User not signed in");
   }
 
+  // A first song from the server, only when there's nothing to show yet: the
+  // app opens on last time's song when it has one (restored from the phone)
   const {
     data: randomClipResponse,
-    isLoading,
-    isFetching,
-    refetch,
-  } = useRandomClip(user);
+  } = useRandomClip(user, nowPlaying.restoreDone && !nowPlaying.compositeId);
 
-  const download = async (url: string) => {
-    const clipsDir = new Directory(Paths.cache, 'clips');
-
-    if (!clipsDir.exists) {
-      clipsDir.create(); // 👈 parent first
-    }
-    const localDirectory = new Directory(Paths.cache, `clips/${Date.now()}`);
-
-    if (!localDirectory.exists) {
-      localDirectory.create();
-    }
-
-    const result = await File.downloadFileAsync(url, localDirectory, { idempotent: true });
-    return result.uri
+  // --- Next, preloaded ---
+  // While a song plays, ask the server what Next would give (without moving
+  // the feed) and download its audio and art. Tapping Next then shows it at
+  // once, while the real Next request runs in the background.
+  const preloadedNext = useRef<any>(null);
+  const preloadSerial = useRef(0);
+  const preloadNext = () => {
+    const serial = ++preloadSerial.current;
+    preloadedNext.current = null;
+    getRandomClipUrl(user, true)
+      .then(async (next) => {
+        if (serial !== preloadSerial.current || !next?.compositeData?.id) return;
+        await preloadSong(next);
+        if (serial === preloadSerial.current) preloadedNext.current = next;
+      })
+      .catch(() => { });
   };
 
-  useEffect(() => {
-    if (randomClipResponse) {
-      const updateClips = async () => {
-        const clipsWithUrisDownloaded = await Promise.all(randomClipResponse.clipData.map(async clip => {
-          console.log(getImageUrl(clip.artistId));
-          return { ...clip, artUri: getImageUrl(clip.artistId), enabled: true, streamUri: await download(clip.streamUrl) }
-        })
-        );
 
-        setClips(clipsWithUrisDownloaded);
-      };
+  // Shows a song here and in every other player (it's the shared song).
+  // Art shows right away; audio follows from the shared download cache.
+  const showSong = (response: any) => {
+    if (!response?.clipData) return;
+    nowPlaying.showSong(response);
+    prepareArtistPage(response);
+  };
 
-      updateClips();
+  // Get the artist page ready before it's opened: it starts on this song
+  // (same data shape as the clip endpoint) and lists this artist's songs
+  const prepareArtistPage = (response: any) => {
+    const composite = response.compositeData;
+    if (!composite?.id) return;
+    queryClient.setQueryData(['clip', user.uid, composite.id], response);
+    if (composite.artistId) {
+      queryClient.prefetchQuery({
+        queryKey: ['artistClips', user.uid, composite.artistId],
+        queryFn: () => getArtistClips(user, composite.artistId),
+        staleTime: 15 * 60 * 1000,
+      });
     }
+  };
 
-  }, [randomClipResponse]);
+  // First launch: start on a random song, unless one is already playing
+  // (picked in another tab). Later random songs come only from Next, so a
+  // background refresh of the random song can't replace what's playing.
+  useEffect(() => {
+    if (!nowPlaying.compositeId && randomClipResponse) showSong(randomClipResponse);
+  }, [randomClipResponse, nowPlaying.compositeId]);
+
+  // Once a song is on screen, get the next one ready
+  const hasSong = !!nowPlaying.compositeId;
+  useEffect(() => {
+    if (hasSong && !preloadedNext.current) preloadNext();
+  }, [hasSong]);
+
+  const getNext = async () => {
+    const ready = preloadedNext.current;
+    if (ready) {
+      // Instant: already downloaded. Move the feed forward on the server;
+      // if it hands back a different song (the feed changed meanwhile),
+      // show that one instead.
+      showSong(ready);
+      getRandomClipUrl(user)
+        .then((actual) => {
+          const id = actual?.compositeData?.id;
+          if (id && id !== ready.compositeData.id) showSong(actual);
+        })
+        .catch(() => { })
+        .finally(preloadNext);
+      preloadedNext.current = null;
+      return;
+    }
+    showSong(await getRandomClipUrl(user));
+    preloadNext();
+  };
+
+  const getPrev = async () => {
+    // Like other music apps: a few seconds in, Previous restarts the song
+    if (player.currentTime > 3) {
+      await player.seekTo(0);
+      return;
+    }
+    const previous = await getPrevClip(user).catch(() => null);
+    if (!previous?.compositeData?.id) {
+      // Nothing further back: start this song over
+      await player.seekTo(0);
+      return;
+    }
+    showSong(previous);
+    // Going back changes what Next gives (it walks forward through history)
+    preloadNext();
+  }
 
   useEffect(() => {
-    refetch();
     requestRecordingPermissionsAsync();
   }, []);
 
-  const headerLeft =
-    <TouchableOpacity onPress={() => setMenuOpen(true)} >
-      <Ionicons name="chevron-down" size={16} color={textColor} style={{ padding: 6, borderRadius: 6 }} />
-    </TouchableOpacity>
+  // Keep the shared fallback background in sync with the current song's art
+  useEffect(() => {
+    setFallbackBackground(clips[0]?.artUri);
+  }, [clips[0]?.artUri]);
 
-  const headerCenter =
-    (<TouchableOpacity onPress={() => setSelectedFeed('discover')} style={{ flexDirection: 'row', alignItems: 'center' }}>
-      <BoldText style={{ ...styles.optionName, fontSize: 16, color: textColor }}>Feed</BoldText>
-      {/* <Ionicons name="chevron-down-outline" size={35} color={'white'} style={{ ...styles.optionName, marginTop: 2 }} /> */}
+  // Hamburger opens the menu: feed choice and profile
+  const headerLeft =
+    (<TouchableOpacity onPress={() => setFeedMenuOpen(true)} hitSlop={10}>
+      {/* Material Symbols' expand_circle_down (the fonts.google.com one):
+          outline when closed, filled while the menu is open. Its circle
+          fills 800/960 of the box, so 29 makes it the same ~24pt circle as
+          the artist page's plus circle (Ionicons add-circle-outline, 28). */}
+      <MaterialSymbol name="expand_circle_down" size={SYMBOL_SIZE.circle} color={textColor} filled={feedMenuOpen} />
     </TouchableOpacity>)
 
+  const headerCenter =
+    (<BoldText style={styles.headerTitle}>
+      {selectedFeed === 'following' ? 'Following' : 'Feed'}
+    </BoldText>)
+
   const headerRight =
-    <TouchableOpacity onPress={() => setMenuOpen(true)} >
-      <Ionicons name="search-outline" size={16} color={textColor} style={{ padding: 6, borderRadius: 6 }} />
+    <TouchableOpacity onPress={() => setSearch(true)} hitSlop={10}>
+      <MaterialSymbol name="search" size={SYMBOL_SIZE.search} color={textColor} />
     </TouchableOpacity>
 
-  const updateClip = (index: number, updatedClip: ClipDetails) => {
-    setClips((prevClips) => {
-      const newClips = [...prevClips];
-      newClips[index] = updatedClip;
-      return newClips;
-    });
-  };
+  const updateClip = nowPlaying.updateClip;
 
+  // Record goes straight to recording over the song on screen. (A blank
+  // recording starts from the recorder's New button.)
   const onRecord = () => {
-    console.log('showing modal');
-    setShowModal(true);
-  }
-
-  const onNewRecording = () => {
     router.navigate({
-      pathname: `/pages/recorder`, params: { newRecording: 1 }
-    });
-  }
-
-  const onRecordOverClip = () => {
-    router.navigate({
-      pathname: `/pages/recorder`, params: { newRecording: 0 }
+      pathname: tabPath('recorder'),
+      params: { newRecording: '0', compositeId: currentCompositeId },
     });
   }
 
   return (
     <View style={styles.container}>
-      <RecordModal modalVisible={showModal} updateModalVisible={setShowModal} onNewRecording={onNewRecording}
-        onRecordOverClip={onRecordOverClip} />
+
+      {/* Feed filter dropdown */}
+      <Modal transparent animationType="fade" visible={feedMenuOpen} onRequestClose={() => setFeedMenuOpen(false)}>
+        <TouchableOpacity style={styles.dropdownBackdrop} activeOpacity={1} onPress={() => setFeedMenuOpen(false)} />
+        {/* Anchored under the hamburger, at the header's left edge (5%) */}
+        <View style={[styles.dropdown, { top: insets.top + 52 }]}>
+          <Text style={styles.dropdownLabel}>FEED</Text>
+          {(['discover', 'following'] as const).map(opt => {
+            const selected = selectedFeed === opt;
+            return (
+              <Pressable
+                key={opt}
+                style={({ pressed }) => [
+                  styles.dropdownItem,
+                  selected && styles.dropdownItemSelected,
+                  pressed && styles.dropdownItemPressed,
+                ]}
+                onPress={() => { setSelectedFeed(opt); setFeedMenuOpen(false); getNext(); }}
+              >
+                <BoldText style={[styles.dropdownItemText, selected && styles.dropdownItemTextSelected]}>
+                  {opt === 'discover' ? 'All' : 'Following'}
+                </BoldText>
+                {selected && <Ionicons name="checkmark" size={18} color="#FF2400" />}
+              </Pressable>
+            );
+          })}
+          <View style={styles.dropdownDivider} />
+
+          {/* Report the song on screen */}
+          <Pressable
+            style={({ pressed }) => [styles.dropdownItem, pressed && styles.dropdownItemPressed]}
+            disabled={!currentCompositeId}
+            onPress={() => {
+              setFeedMenuOpen(false);
+              setReportOpen(true);
+            }}
+          >
+            <BoldText style={[styles.dropdownItemText, styles.dropdownItemDestructive]}>Report this song</BoldText>
+            <Ionicons name="flag-outline" size={18} color="#FF2400" />
+          </Pressable>
+        </View>
+      </Modal>
+
+      <ReportModal visible={reportOpen} onClose={() => setReportOpen(false)} compositeId={currentCompositeId} />
+
       <Header
         leftContent={headerLeft}
         rightContent={headerRight}
         centerContent={headerCenter}
         backgroundImageSource={clips[0].artUri}
+        // Only as tall as its buttons; the art is centered in the space below
+        style={{ flex: 0 }}
       />
+
       <PlayerControls
-        onAdd={() => { }}
+        continuePlayingOnSongChange
+        onAdd={toggleLike}
+        liked={liked}
         onPlayChange={(state: boolean) =>
           setPlaying(state)}
-        isPlaying={false}
-        onNext={refetch}
-        onPrev={() => { }}
+        isPlaying={playing}
+        onNext={getNext}
+        onPrev={() => getPrev()}
         onRecord={() => onRecord()}
-        style={{ marginBottom: 50 }}
         isRecording={false}
         heights={[]}
         currentTime={player.currentTime}
@@ -149,6 +269,24 @@ export default function Player() {
         clips={clips}
         updateClip={updateClip}
       />
+
+      {/* Full-screen search, on top of everything else */}
+      {search && (
+        <SearchOverlay
+          user={user}
+          backgroundImageSource={clips[0].artUri}
+          onClose={() => setSearch(false)}
+          onSelectArtist={(artistId) => {
+            setSearch(false);
+            router.navigate({ pathname: tabPath('artist'), params: { artistId } });
+          }}
+          onSelectSong={(artistId, compositeId) => {
+            setSearch(false);
+            // The artist page selects (and plays) this song when it opens
+            router.navigate({ pathname: tabPath('artist'), params: { artistId, songId: compositeId } });
+          }}
+        />
+      )}
     </View>
   );
 
@@ -170,5 +308,81 @@ const styles = StyleSheet.create({
     // backgroundColor: 'rgba(20,20,20,1)',
     // borderRadius: 5,
     // padding: 5
+  },
+  songName: {
+    fontSize: 16,
+    marginLeft: '0%',
+    marginTop: '5%',
+    textAlign: 'left',
+    letterSpacing: -0.5,
+    fontFamily: 'Quicksand_400Regular',
+},
+  headerTitle: {
+    fontSize: 17,
+    color: '#fff',
+    letterSpacing: 0.3,
+  },
+
+  dropdownBackdrop: {
+    position: 'absolute',
+    top: 0, left: 0, right: 0, bottom: 0,
+  },
+  // Menu rows match the artist song list and profile settings: rounded rows,
+  // 4pt apart, no dividers, darken while pressed, selected item in red
+  dropdown: {
+    position: 'absolute',
+    left: '5%',
+    width: 220,
+    padding: 6,
+    borderRadius: 14,
+    // Solid white card that lifts off the dark screen, like iOS menus in light mode
+    backgroundColor: '#fff',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3,
+    shadowRadius: 14,
+    elevation: 10,
+  },
+  // White menu, so it uses dark text
+  dropdownLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: 'rgba(0,0,0,0.4)',
+    letterSpacing: 0.8,
+    marginTop: 6,
+    marginBottom: 6,
+    marginLeft: 12,
+  },
+  dropdownItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    marginBottom: 4,
+    borderRadius: 10,
+  },
+  dropdownItemSelected: {
+    backgroundColor: 'rgba(0,0,0,0.06)',
+  },
+  dropdownItemPressed: {
+    backgroundColor: 'rgba(0,0,0,0.1)',
+  },
+  dropdownItemText: {
+    fontSize: 15,
+    color: '#111',
+  },
+  dropdownItemTextSelected: {
+    color: '#FF2400',
+  },
+  dropdownItemDestructive: {
+    color: '#FF2400',
+  },
+  dropdownDivider: {
+    height: 1,
+    backgroundColor: 'rgba(0,0,0,0.1)',
+    marginHorizontal: 12,
+    marginTop: 2,
+    marginBottom: 6,
   },
 });

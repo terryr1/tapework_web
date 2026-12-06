@@ -1,5 +1,7 @@
+import { Image } from 'expo-image';
 import { ReactNode } from 'react';
-import { ImageBackground, StatusBar, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { StatusBar, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccentColor } from '../components/ColorContext';
 import { getLuminance } from '../constants';
 
@@ -11,37 +13,61 @@ type Props = {
     backgroundImageSource: string;
 };
 
+// Art of the song currently playing in the feed. A screen whose own image
+// URL is still empty (e.g. the artist page while its clips download) shows
+// this instead of a blank frame. Only the feed sets it, so screens with
+// their own fixed image (profile, recorder) can't overwrite it.
+let fallbackBackground = '';
+
+export const setFallbackBackground = (uri: string) => {
+    if (uri) {
+        fallbackBackground = uri;
+    }
+};
+
 export default function Header(props: Props) {
     const { accentColor, updateAccentColor } = useAccentColor();
+    const insets = useSafeAreaInsets();
+
+    const background = props.backgroundImageSource || fallbackBackground;
 
     return (
         <View style={[styles.container, props.style]}>
             <StatusBar barStyle={getLuminance(accentColor) > 100 ? 'dark-content' : 'light-content'}></StatusBar>
-            <ImageBackground source={{ uri: props.backgroundImageSource }} // ➡️ Use 'source' prop for the image URI
-                blurRadius={0}
+            <View
                 style={{
                     position: 'absolute',
                     width: '100%',
                     height: 1000,
                     marginTop: 0,
+                    backgroundColor: 'rgb(10,10,10)',
                 }}>
+                {background ? (
+                    <Image
+                        source={{ uri: background }}
+                        cachePolicy="memory-disk"
+                        transition={0}
+                        contentFit="cover"
+                        style={StyleSheet.absoluteFill}
+                    />
+                ) : null}
                 <View
                     style={{
-                        flex: 1, // Ensures the overlay fills the ImageBackground area
+                        flex: 1, // Ensures the overlay fills the background area
                         backgroundColor: 'rgba(0,0,0,.8)', // Set the transparent color here
                         justifyContent: 'center',
                         alignItems: 'center',
                     }}
                 ></View>
-            </ImageBackground>
-            <View style={styles.topSection}>
-                <View style={{ width: '33%', alignItems: 'flex-start' }}>
+            </View>
+            <View style={[styles.topSection, { paddingTop: insets.top + 8 }]}>
+                <View style={[styles.slot, { alignItems: 'flex-start' }]}>
                     {props.leftContent}
                 </View>
-                <View style={{ width: '33%', alignItems: 'center' }}>
+                <View style={[styles.slot, { alignItems: 'center' }]}>
                     {props.centerContent}
                 </View>
-                <View style={{ width: '33%', alignItems: 'flex-end' }}>
+                <View style={[styles.slot, { alignItems: 'flex-end' }]}>
                     {props.rightContent}
                 </View>
             </View>
@@ -66,13 +92,19 @@ const styles = StyleSheet.create({
     topSection: {
         flexDirection: 'row',
         justifyContent: 'space-between',
-        width: '90%',
-        // height: '20%',
-        // marginBottom: 30,
-        // backgroundColor: 'rgb(40,40,40)'
+        alignItems: 'center',
+        // 7.5% in from each side: lines the left icon up with the left edge
+        // of the album art (85% wide, centered) and the song lists, and
+        // gives the right icon the same space from its edge
+        width: '85%',
         marginTop: 0,
-        paddingTop: 80,
         zIndex: 20,
+    },
+    // Every slot is the same 44pt-tall row so icons and titles share a center line
+    slot: {
+        width: '33%',
+        minHeight: 44,
+        justifyContent: 'center',
     },
     optionName: {
         color: 'white',

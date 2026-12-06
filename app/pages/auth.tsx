@@ -1,19 +1,54 @@
+import * as AppleAuthentication from 'expo-apple-authentication';
 import * as AuthSession from 'expo-auth-session';
 import * as Google from "expo-auth-session/providers/google";
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
-import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithCredential, User } from "firebase/auth";
+import { getAuth, GoogleAuthProvider, OAuthProvider, onAuthStateChanged, signInWithCredential, User } from "firebase/auth";
+import { Image } from 'expo-image';
 import React, { useEffect, useState } from "react";
 import {
     Alert,
+    Dimensions,
+    KeyboardAvoidingView,
+    Platform,
+    StatusBar,
     StyleSheet,
     TextInput,
     TouchableOpacity,
     View
 } from "react-native";
-import { useUserInfo } from '../api/tapeworkFunctions';
-import { Text } from '../components/text';
-import { textColor } from '../constants';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useQueryClient } from '@tanstack/react-query';
+import { preloadSong } from '../api/mediaCache';
+import { SAVED_SONG_KEY } from '../components/NowPlayingContext';
+import { getRandomClipUrl, useUserInfo } from '../api/tapeworkFunctions';
+import { Reel } from '../components/mixtape/reel';
+import PlaybackProgressBar from '../components/playbackProgressBar';
+import { controlsBottomPadding } from '../components/tabBar';
+import { BoldText, Text } from '../components/text';
+import TransportControls from '../components/transportControls';
+
+const ACCENT_RED = '#FF2400';
+// Must match the feed: header row height (header.tsx `slot`), art width
+// (TapeFeed's 0.85) and reel size (Mixtape: 90 × width percentage)
+const HEADER_ROW_HEIGHT = 44;
+const ART_WIDTH_PERCENTAGE = 0.85;
+// Same as MixtapeArt: window width × 0.85, 5pt corners
+const ART_SIZE = Dimensions.get('window').width * ART_WIDTH_PERCENTAGE;
+const ART_CORNER_RADIUS = 5;
+const REEL_SIZE = 90 * ART_WIDTH_PERCENTAGE;
+const BUTTON_HEIGHT = 50;
+// Sign-in buttons: about the size of the original Apple button (200×44)
+const SIGN_IN_BUTTON_WIDTH = 220;
+const SIGN_IN_BUTTON_HEIGHT = 44;
+const SIGN_IN_BUTTON_RADIUS = 8;
+const SIGN_IN_GAP = 12;
+// Apple + Google on iOS, Google only elsewhere
+const SIGN_IN_GROUP_HEIGHT = Platform.OS === 'ios'
+    ? SIGN_IN_BUTTON_HEIGHT * 2 + SIGN_IN_GAP
+    : SIGN_IN_BUTTON_HEIGHT;
 
 
 // Endpoint
@@ -29,6 +64,8 @@ export default function Auth() {
     const [image, setImage] = useState<string | null>(null);
 
     const auth = getAuth();
+    const insets = useSafeAreaInsets();
+    const queryClient = useQueryClient();
 
     const {
         data: userResponse,
@@ -51,11 +88,16 @@ export default function Auth() {
         }
 
         let result = await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ['images', 'videos'],
+            mediaTypes: ['images'],
             allowsEditing: true,
-            aspect: [4, 3],
-            quality: 1,
+            // Square, like the album art it becomes
+            aspect: [1, 1],
+            // 0.8 like the profile screen: a smaller, faster upload. The
+            // server downsizes profile photos after upload either way.
+            quality: 0.8,
         });
+
+        if (result.canceled) return;
 
         const getExtension = (asset: ImagePicker.ImagePickerAsset) => {
             const uri = asset.uri;
@@ -68,9 +110,7 @@ export default function Auth() {
         const fileExt = getExtension(result.assets[0]);
         const fileName = `${id}.${fileExt}`;
 
-        if (!result.canceled) {
-            setImage(result.assets[0].uri);
-        }
+        setImage(result.assets[0].uri);
 
         const imageUri = result.assets[0].uri;
         const response = await fetch(imageUri);
@@ -143,7 +183,7 @@ export default function Auth() {
                 "Content-Type": "application/json"
             },
             body: JSON.stringify({ name, handle })
-        }).then(() => router.navigate('/pages/player'))
+        }).then(() => router.replace('/feed'))
             .catch((error) => console.log(error));
     }
 
@@ -152,16 +192,36 @@ export default function Auth() {
             if (!userResponse.userData.handle || !userResponse.userData.name) {
                 setUserDataRequired(true);
             } else {
-                router.navigate('/pages/player');
+                router.replace('/feed');
             }
         }
     }, [userResponse])
 
-    onAuthStateChanged(auth, (user) => {
-        if (user) {
-            setUser(user)
+    // Listen once. (It used to subscribe again on every render, piling up
+    // listeners that each re-rendered the screen.)
+    useEffect(() => onAuthStateChanged(auth, (signedIn) => {
+        if (signedIn) {
+            setUser(signedIn);
         }
-    });
+    }), []);
+
+    // Signed in: start loading the first feed song now, alongside the
+    // profile, so the feed has it ready when it opens. Skipped when the app
+    // will reopen on this user's last song instead.
+    useEffect(() => {
+        if (!user) return;
+        AsyncStorage.getItem(SAVED_SONG_KEY)
+            .then((saved) => {
+                const savedUid = saved ? JSON.parse(saved)?.uid : null;
+                if (savedUid === user.uid) return;
+                return queryClient.fetchQuery({
+                    queryKey: ['randomClip', user.uid],
+                    queryFn: () => getRandomClipUrl(user),
+                    staleTime: 15 * 60 * 1000,
+                }).then(preloadSong);
+            })
+            .catch(() => { });
+    }, [user?.uid]);
 
     useEffect(() => {
         if (code) {
@@ -195,8 +255,39 @@ export default function Auth() {
             const { code } = response.params;
             setCode(code);
         }
-
     }, [response]);
+
+    const signInWithApple = async () => {
+        try {
+            const credential = await AppleAuthentication.signInAsync({
+                requestedScopes: [
+                    AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+                    AppleAuthentication.AppleAuthenticationScope.EMAIL,
+                ],
+            });
+
+            // credential.identityToken is the JWT Apple gives us
+            const { identityToken } = credential;
+            if (!identityToken) {
+                throw new Error('Apple sign-in returned no identity token');
+            }
+
+            const appleProvider = new OAuthProvider('apple.com');
+            const firebaseCredential = appleProvider.credential({
+                idToken: identityToken,
+                rawNonce: credential.authorizationCode ?? undefined,
+            });
+
+            await signInWithCredential(auth, firebaseCredential);
+        } catch (e: any) {
+            if (e.code === 'ERR_REQUEST_CANCELED') {
+                // user cancelled — do nothing
+            } else {
+                console.error('Apple sign-in error:', e);
+                Alert.alert('Sign in failed', e.message);
+            }
+        }
+    };
 
     useEffect(() => {
         if (tokenResponse) {
@@ -211,99 +302,333 @@ export default function Auth() {
         }
     }, [tokenResponse]);
 
+    const canContinue = name.trim().length > 0 && handle.trim().length > 0;
+
+    // The art area starts right under the header row and centers the art,
+    // so the reel's center is halfway down it
+    const [artAreaHeight, setArtAreaHeight] = useState(0);
+    const [screenHeight, setScreenHeight] = useState(0);
+    const headerHeight = insets.top + 8 + HEADER_ROW_HEIGHT;
+    const artBottom = headerHeight + artAreaHeight / 2 + ART_SIZE / 2;
+
+    // Same layout as the feed (header row, art area, title, progress bar,
+    // controls), so the reel sits exactly where the feed's reel will be when
+    // sign-in finishes. The title, progress bar and controls are real copies
+    // made invisible, so their heights always match the feed's.
     return (
-        <View style={styles.container}>
-            {userDataRequired ?
-                <View style={styles.topSection}>
-                    <View style={styles.options}>
-                        <View style={{
-                            flexDirection: 'row',
-                            justifyContent: 'space-between',
-                            gap: 15
-                        }}>
-                            <Text style={{ ...styles.optionName, width: 100 }}>
-                                Handle:
-                            </Text>
-                            <TextInput style={{ ...styles.optionName, backgroundColor: 'rgb(40,40,40)', width: 100, borderRadius: 5 }}
-                                autoCapitalize='none'
-                                onChangeText={setHandle} ></TextInput>
+        <View style={styles.screen} onLayout={(e) => setScreenHeight(e.nativeEvent.layout.height)}>
+            <StatusBar barStyle="light-content" />
+            {artAreaHeight > 0 && screenHeight > 0 && (
+                <TapeGrooves
+                    centerY={headerHeight + artAreaHeight / 2}
+                    height={screenHeight}
+                    // Full strength down to the middle of the art, gone by the
+                    // top of the sign-in buttons
+                    fadeStartY={headerHeight + artAreaHeight / 2}
+                    fadeEndY={(artBottom + screenHeight) / 2 - SIGN_IN_GROUP_HEIGHT / 2}
+                />
+            )}
+            <View style={{ height: headerHeight }} />
+
+            {/* Same bottom padding as the feed, which sits above the tab bar */}
+            <View style={[styles.body, { paddingBottom: controlsBottomPadding(insets.bottom, true) }]}>
+                <View style={styles.artArea} onLayout={(e) => setArtAreaHeight(e.nativeEvent.layout.height)}>
+                    <TouchableOpacity
+                        activeOpacity={0.8}
+                        disabled={!userDataRequired}
+                        onPress={() => pickImage()}
+                        style={styles.art}
+                    >
+                        {image ? (
+                            <Image source={{ uri: image }} style={[StyleSheet.absoluteFill, { borderRadius: ART_CORNER_RADIUS }]} contentFit="cover" />
+                        ) : userDataRequired ? (
+                            <Text style={styles.addPhoto}>Tap to add a photo</Text>
+                        ) : (
+                            // Printed on the red "album art", top left
+                            <View style={styles.artTitle} pointerEvents="none">
+                                <BoldText style={styles.songName}>tapework</BoldText>
+                                <Text style={styles.artistName}>Record over anything</Text>
+                            </View>
+                        )}
+                        <Reel size={REEL_SIZE} isPlaying={false} freeSpin />
+                    </TouchableOpacity>
+                </View>
+
+                <View>
+                    {/* Invisible copy of the feed's title, progress bar and controls */}
+                    <View style={styles.placeholder} pointerEvents="none">
+                        <View style={styles.songContainer}>
+                            <View style={styles.songTextWrapper}>
+                                <BoldText style={styles.songName}>tapework</BoldText>
+                                <Text style={styles.artistName}>tapework</Text>
+                            </View>
                         </View>
-                        <View style={{
-                            flexDirection: 'row',
-                            justifyContent: 'space-between',
-                            gap: 15
-                        }}>
-                            <Text style={{ ...styles.optionName, width: 100 }}>
-                                Name:
-                            </Text>
-                            <TextInput style={{ ...styles.optionName, backgroundColor: 'rgb(40,40,40)', width: 100, borderRadius: 5 }}
-                                autoCapitalize='none'
-                                onChangeText={setName}></TextInput>
-                        </View>
-                        <View style={{
-                            flexDirection: 'row',
-                            justifyContent: 'space-between',
-                            gap: 15
-                        }}>
-                            <TouchableOpacity onPress={() => pickImage()}>
-                                <Text style={styles.optionName}>Pick profile image</Text>
-                            </TouchableOpacity>
-                        </View>
-                        <TouchableOpacity onPress={updateUserInfo}>
-                            <Text style={styles.optionName}>Save</Text>
-                        </TouchableOpacity>
+                        <PlaybackProgressBar progress={0} currentTime={0} duration={0} style={styles.progress} />
+                        <TransportControls
+                            isPlaying={false}
+                            isRecording={false}
+                            onRecord={() => { }}
+                            onPrev={() => { }}
+                            onPlayPause={() => { }}
+                            onNext={() => { }}
+                            onAdd={() => { }}
+                        />
                     </View>
-                </View> :
-                <View style={styles.topSection}>
-                    <View style={styles.options}>
-                        <TouchableOpacity onPress={() => googlePromptAsync()}>
-                            <Text style={styles.optionName}>Sign in with google</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity onPress={() => googlePromptAsync()}>
-                            <Text style={styles.optionName}>Sign in with apple</Text>
-                        </TouchableOpacity>
-                    </View>
-                </View>}
+
+                    {/* What's actually shown, over the same space */}
+                    <KeyboardAvoidingView behavior="position" style={StyleSheet.absoluteFill} contentContainerStyle={styles.panel}>
+                        {userDataRequired ? (
+                            <View style={styles.panelInner}>
+                                <TextInput
+                                    style={styles.field}
+                                    placeholder="Name"
+                                    placeholderTextColor="rgba(0,0,0,0.4)"
+                                    selectionColor="#FF2400"
+                                    value={name}
+                                    onChangeText={setName}
+                                    returnKeyType="next"
+                                />
+                                <TextInput
+                                    style={styles.field}
+                                    placeholder="Handle"
+                                    placeholderTextColor="rgba(0,0,0,0.4)"
+                                    selectionColor="#FF2400"
+                                    autoCapitalize="none"
+                                    autoCorrect={false}
+                                    value={handle}
+                                    onChangeText={setHandle}
+                                    returnKeyType="done"
+                                />
+                                <TouchableOpacity
+                                    style={[styles.authButton, !canContinue && styles.authButtonDisabled]}
+                                    disabled={!canContinue}
+                                    onPress={updateUserInfo}
+                                    activeOpacity={0.8}
+                                >
+                                    <Text style={styles.authButtonText}>Continue</Text>
+                                </TouchableOpacity>
+                            </View>
+                        ) : null}
+                    </KeyboardAvoidingView>
+                </View>
+            </View>
+
+            {/* Sign-in buttons, centered between the art's bottom edge and the
+                bottom of the screen. Floating, so they can't move the reel. */}
+            {!userDataRequired && artAreaHeight > 0 && screenHeight > 0 && (
+                <View
+                    style={[styles.signInButtons, {
+                        top: (artBottom + screenHeight) / 2 - SIGN_IN_GROUP_HEIGHT / 2,
+                    }]}
+                >
+                                {Platform.OS === 'ios' && (
+                                    <AppleAuthentication.AppleAuthenticationButton
+                                        buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+                                        buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+                                        cornerRadius={SIGN_IN_BUTTON_RADIUS}
+                                        style={styles.appleButton}
+                                        onPress={signInWithApple}
+                                    />
+                                )}
+                                {/* Matches Apple's black button */}
+                                <TouchableOpacity style={[styles.authButton, styles.googleButton]} onPress={() => googlePromptAsync()} activeOpacity={0.8}>
+                                    <GoogleLogo />
+                                    <Text style={[styles.authButtonText, styles.googleButtonText]}>Sign in with Google</Text>
+                                </TouchableOpacity>
+                </View>
+            )}
         </View>
     );
+}
 
+// Thin black rings centered on the reel, like tape wound on a spool.
+// Memoized: drawn once, never redrawn while the reel spins.
+const GROOVE_SPACING = 16;
+const GROOVE_WIDTH = 2;
+// Dark gray, just above black, fading out toward the buttons
+const GROOVE_COLOR = 'rgb(28,28,28)';
+
+type TapeGroovesProps = {
+    centerY: number;
+    height: number;
+    // The rings fade from full strength at fadeStartY to nothing at fadeEndY
+    fadeStartY: number;
+    fadeEndY: number;
+};
+
+const TapeGrooves = React.memo(({ centerY, height, fadeStartY, fadeEndY }: TapeGroovesProps) => {
+    const width = Dimensions.get('window').width;
+    const centerX = width / 2;
+    // Far enough to reach the farthest corner of the screen
+    const maxRadius = Math.hypot(centerX, Math.max(centerY, height - centerY));
+    const rings: number[] = [];
+    for (let r = REEL_SIZE / 2 + GROOVE_SPACING; r <= maxRadius; r += GROOVE_SPACING) {
+        rings.push(r);
+    }
+    return (
+        <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
+            <Defs>
+                <LinearGradient id="grooveFade" x1={0} y1={fadeStartY} x2={0} y2={fadeEndY} gradientUnits="userSpaceOnUse">
+                    <Stop offset={0} stopColor={GROOVE_COLOR} stopOpacity={1} />
+                    <Stop offset={1} stopColor={GROOVE_COLOR} stopOpacity={0} />
+                </LinearGradient>
+            </Defs>
+            {rings.map((r) => (
+                <Circle key={r} cx={centerX} cy={centerY} r={r} stroke="url(#grooveFade)" strokeWidth={GROOVE_WIDTH} fill="none" />
+            ))}
+        </Svg>
+    );
+});
+
+// Google's multicolor "G", as Google's sign-in branding requires
+function GoogleLogo() {
+    return (
+        <Svg width={18} height={18} viewBox="0 0 48 48" style={{ marginRight: 8 }}>
+            <Path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+            <Path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+            <Path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+            <Path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+        </Svg>
+    );
 }
 
 const styles = StyleSheet.create({
-    container: {
-        marginTop: 100,
-        flex: 1, // This ensures the View takes up the entire screen
-        justifyContent: 'space-between', // Centers content vertically
-        alignItems: 'center', // Centers content horizontally
+    screen: {
+        flex: 1,
+        backgroundColor: '#000',
     },
-    bottomContainer: {
-        flex: 1, // This ensures the View takes up the entire screen
-        justifyContent: 'flex-end', // Centers content vertically
-        alignItems: 'center', // Centers content horizontally
+    // Same as the feed's player area (playerControls.tsx `container`)
+    body: {
+        flex: 1,
+        width: '100%',
     },
-    options: {
-        flex: 1, // This ensures the View takes up the entire screen
-        justifyContent: 'flex-end', // Centers content vertically
-        alignItems: 'flex-start', // Centers content horizontally
+    // Same as the feed's art area: fills the space above the title and
+    // centers the art square in it
+    artArea: {
+        flex: 1,
+        justifyContent: 'center',
+        paddingVertical: 16,
     },
-    topSection: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        width: '75%',
-        marginTop: 100,
-        marginBottom: 60,
-    },
-    bottomSection: {
+    // Same size and spot as the feed's album art (85% of the screen width)
+    art: {
+        width: ART_SIZE,
+        height: ART_SIZE,
+        alignSelf: 'center',
         alignItems: 'center',
-        paddingBottom: 83, // Bottom spacing for safe area
+        justifyContent: 'center',
+        // Red "album art" with the feed art's corners and floating shadow
+        // (mixtapeArt.tsx). No overflow: hidden, which would clip the shadow.
+        borderRadius: ART_CORNER_RADIUS,
+        backgroundColor: ACCENT_RED,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 10 },
+        shadowOpacity: 0.5,
+        shadowRadius: 20,
+        elevation: 12,
     },
-    optionName: {
-        color: textColor,
-        fontSize: 22,
-        marginBottom: 20,
-        letterSpacing: 0.5,
+    artTitle: {
+        position: 'absolute',
+        top: 20,
+        left: 20,
+        right: 20,
+    },
+    addPhoto: {
+        position: 'absolute',
+        bottom: 20,
+        color: 'rgba(255,255,255,0.85)',
+        fontSize: 15,
+    },
+    placeholder: {
+        opacity: 0,
+    },
+    // Copies of the feed's title, progress bar spacing (playerControls.tsx)
+    songContainer: {
+        alignItems: 'center',
+    },
+    songTextWrapper: {
+        width: '85%',
+        alignItems: 'flex-start',
+    },
+    songName: {
+        fontSize: 24,
+        fontWeight: '500',
         textAlign: 'left',
-        maxWidth: '90%', // keep it from overflowing horizontally
-        fontFamily: 'Quicksand_400Regular'
+        letterSpacing: -0.5,
+        fontFamily: 'Quicksand_600SemiBold',
+        color: '#fff',
+    },
+    artistName: {
+        fontSize: 16,
+        fontWeight: '400',
+        marginTop: 4,
+        textAlign: 'left',
+        letterSpacing: .3,
+        color: 'rgba(255,255,255,0.75)',
+    },
+    progress: {
+        width: '85%',
+        alignSelf: 'center',
+        marginTop: 10,
+        marginBottom: 2,
+    },
+    panel: {
+        flex: 1,
+    },
+    // Title at the top, like the feed's song title; buttons below it
+    panelInner: {
+        flex: 1,
+        width: '85%',
+        alignSelf: 'center',
+        justifyContent: 'flex-end',
+        gap: 12,
+    },
+    // Centered pair; `top` is set so it sits midway below the reel
+    signInButtons: {
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        alignItems: 'center',
+        gap: SIGN_IN_GAP,
+        zIndex: 10,
+    },
+    appleButton: {
+        width: SIGN_IN_BUTTON_WIDTH,
+        height: SIGN_IN_BUTTON_HEIGHT,
+    },
+    authButton: {
+        height: BUTTON_HEIGHT,
+        borderRadius: BUTTON_HEIGHT / 2,
+        backgroundColor: '#000',
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    googleButton: {
+        width: SIGN_IN_BUTTON_WIDTH,
+        height: SIGN_IN_BUTTON_HEIGHT,
+        borderRadius: SIGN_IN_BUTTON_RADIUS,
+    },
+    // Apple sizes its label to the button height; ~17pt at 44pt tall
+    googleButtonText: {
+        fontSize: 17,
+    },
+    authButtonDisabled: {
+        opacity: 0.4,
+    },
+    // Close to Apple's button label so the two buttons read as a pair
+    authButtonText: {
+        color: '#fff',
+        fontSize: 19,
+        fontWeight: '500',
+        fontFamily: Platform.OS === 'ios' ? 'System' : undefined,
+    },
+    // Light gray, so the fields show on the white background
+    field: {
+        height: BUTTON_HEIGHT,
+        borderRadius: BUTTON_HEIGHT / 2,
+        backgroundColor: '#fff',
+        paddingHorizontal: 20,
+        fontSize: 17,
+        color: '#000',
     },
 });

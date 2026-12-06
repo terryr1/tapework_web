@@ -10,6 +10,7 @@ type Props = {
     onCurrentlyPlayingChanged: Function;
     updateClip: Function;
     widthPercentage?: number
+    scrubbable?: boolean;
 };
 
 // ref https://github.com/catalinmiron/react-native-advanced-stack-flatlist-carousel/blob/master/App.js
@@ -28,7 +29,8 @@ export default function TapeFeed(props: Props) {
                     style={{ marginHorizontal: 30 }}
                     onClick={() => props.onClick(props.clipDetailsList[0].artistId)}
                     updateClip={props.updateClip}
-                    isPlaying={props.isPlaying} />
+                    isPlaying={props.isPlaying}
+                    scrubbable={props.scrubbable} />
             </View>) : <></>
     );
 

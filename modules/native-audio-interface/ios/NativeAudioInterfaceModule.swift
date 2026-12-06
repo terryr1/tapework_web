@@ -2,125 +2,90 @@ import ExpoModulesCore
 import AVFoundation
 import os.log
 
+/// Expo module wrapping Tapework's audio engine. All playback and reel
+/// scrubbing runs through TapeSourceEngine: every track of a song is mixed
+/// in one render callback with a single shared read head (see
+/// TapeSourceEngine.swift). This module loads files, keeps the audio
+/// session and AVAudioEngine running, and forwards transport calls.
 public class NativeAudioInterfaceModule: Module {
     private let engine = AVAudioEngine()
+    private var tape: TapeSourceEngine?
 
-    private var players: [AVAudioPlayerNode] = []
-    private var audioBuffers: [AVAudioPCMBuffer] = []
-    private var enabledStates: [Bool] = []
+    // MARK: - Setup
 
-    private var isPaused = true
-    private var loop = false
-    private var activePlayerCount = 0
-
-    // Single source of truth for timeline position (seconds)
-    private var seekOffset: Double = 0
-    private var lastPauseTime: Double = 0
-
-    // MARK: - Helpers
-
-    private func stopAll() {
-        for player in players {
-            player.stop()
+    private func setupAudioSession() {
+        do {
+            let audioSession = AVAudioSession.sharedInstance()
+            try audioSession.setCategory(.playback, mode: .default, options: [])
+            // ~5ms buffers: scrubbing needs low latency to feel attached to
+            // the hand (DJ software targets 10ms or less). iOS may round it.
+            try? audioSession.setPreferredIOBufferDuration(0.005)
+            try audioSession.setActive(true)
+            os_log("Audio session configured for playback")
+        } catch {
+            os_log("Failed to set audio session category: %@", type: .error, error.localizedDescription)
         }
     }
 
-    private func currentPlayedTime() -> Double {
-        guard
-            let first = players.first,
-            let nodeTime = first.lastRenderTime,
-            let playerTime = first.playerTime(forNodeTime: nodeTime)
-        else {
-            return 0
+    private func setupEngine() {
+        guard tape == nil else { return }
+
+        var sampleRate = engine.outputNode.outputFormat(forBus: 0).sampleRate
+        if sampleRate <= 0 { sampleRate = 48000 }
+
+        let source = TapeSourceEngine(sampleRate: sampleRate)
+        engine.attach(source.node)
+        engine.connect(source.node, to: engine.mainMixerNode, format: source.format)
+        tape = source
+
+        // iOS stops the engine when the audio route or format changes, e.g.
+        // the recorder switching recording mode on or off. The source engine
+        // keeps its own read head, so restarting is enough to carry on.
+        NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange,
+            object: engine,
+            queue: .main
+        ) { [weak self] _ in
+            self?.ensureEngineRunning()
         }
 
-        return Double(playerTime.sampleTime) / playerTime.sampleRate
+        ensureEngineRunning()
     }
 
-    private func getCurrentTimeInternal() -> Double {
-        if isPaused {
-            return lastPauseTime
+    @discardableResult
+    private func ensureEngineRunning() -> Bool {
+        if !engine.isRunning {
+            do {
+                engine.prepare()
+                try engine.start()
+            } catch {
+                os_log("Failed to start audio engine: %@", type: .error, error.localizedDescription)
+            }
         }
-        return seekOffset + currentPlayedTime()
+        return engine.isRunning
     }
 
-    // MARK: - Buffer utilities
+    private func loadBuffer(from uri: String) -> AVAudioPCMBuffer? {
+        let path = uri.removingPercentEncoding ?? uri
+        let url = URL(fileURLWithPath: path)
 
-    private func sliceBuffer(
-        _ buffer: AVAudioPCMBuffer,
-        startFrame: AVAudioFramePosition
-    ) -> AVAudioPCMBuffer? {
+        guard let file = try? AVAudioFile(forReading: url) else {
+            os_log("Could not open audio file: %@", type: .error, path)
+            return nil
+        }
 
-        let totalFrames = AVAudioFramePosition(buffer.frameLength)
-        guard startFrame < totalFrames else { return nil }
-
-        let framesToCopy = AVAudioFrameCount(totalFrames - startFrame)
-
-        guard let newBuffer = AVAudioPCMBuffer(
-            pcmFormat: buffer.format,
-            frameCapacity: framesToCopy
+        guard let buffer = AVAudioPCMBuffer(
+            pcmFormat: file.processingFormat,
+            frameCapacity: AVAudioFrameCount(file.length)
         ) else { return nil }
 
-        newBuffer.frameLength = framesToCopy
-
-        let channels = Int(buffer.format.channelCount)
-
-        for ch in 0..<channels {
-            let src = buffer.floatChannelData![ch] + Int(startFrame)
-            let dst = newBuffer.floatChannelData![ch]
-            dst.update(from: src, count: Int(framesToCopy))
+        do {
+            try file.read(into: buffer)
+        } catch {
+            os_log("Could not read audio file: %@", type: .error, error.localizedDescription)
+            return nil
         }
-
-        return newBuffer
-    }
-
-    private func playInternal() {
-        os_log("=== PLAY ===")
-            seekOffset = 0
-            scheduleBuffers(from: 0)
-            for player in players {
-                player.play()
-            }
-            isPaused = false
-    }
-
-    private func scheduleBuffers(from time: Double) {
-        stopAll()
-
-        for (index, player) in players.enumerated() {
-            let buffer = audioBuffers[index]
-            let sampleRate = buffer.format.sampleRate
-
-            let startFrame = AVAudioFramePosition(time * sampleRate)
-
-            let playBuffer =
-                (startFrame > 0)
-                ? sliceBuffer(buffer, startFrame: startFrame)
-                : buffer
-
-            guard let bufferToPlay = playBuffer else { continue }
-
-            let options: AVAudioPlayerNodeBufferOptions =
-                loop ? [.loops] : [.loops]
-
-            player.scheduleBuffer(bufferToPlay, at: nil, options: []) {
-                self.activePlayerCount -= 1
-            
-                // When all players finish
-                if self.activePlayerCount == 0 {
-                    DispatchQueue.main.async {
-                    
-                        // If looping, restart all
-                        if self.loop {
-                            self.playInternal()
-                        }
-                    }
-                }
-            }
-
-            self.activePlayerCount += 1;
-            player.volume = enabledStates[index] ? 1.0 : 0.0
-        }
+        return buffer
     }
 
     // MARK: - Expo definition
@@ -128,113 +93,118 @@ public class NativeAudioInterfaceModule: Module {
     public func definition() -> ModuleDefinition {
         Name("NativeAudioInterface")
 
-        // MARK: - Controls
+        OnCreate {
+            self.setupAudioSession()
+            self.setupEngine()
+        }
 
+        // MARK: Loading
+
+        /// Loads every track of a song, replacing the previous one. Leaves
+        /// playback paused at 0:00. Returns the number of tracks loaded.
+        // Async: decoding runs on a background queue, so the JS thread (and
+        // the app) never waits on it, and every layer decodes at the same
+        // time instead of one after another.
+        AsyncFunction("loadAudioInSync") { (uris: [String], enabled: [Bool]) -> Int in
+            guard let tape = self.tape else { return 0 }
+
+            // A track that fails to load becomes a silent placeholder, so
+            // track indices still match the app's (mute toggles use them)
+            var decoded = [AVAudioPCMBuffer?](repeating: nil, count: uris.count)
+            decoded.withUnsafeMutableBufferPointer { buffer in
+                let slots = buffer
+                DispatchQueue.concurrentPerform(iterations: uris.count) { index in
+                    // Each iteration writes only its own slot
+                    slots[index] = self.loadBuffer(from: uris[index])
+                }
+            }
+            let loaded = decoded.compactMap { $0 }.count
+            let buffers: [AVAudioPCMBuffer] = decoded.map { $0 ?? tape.silentBuffer() }
+            let trackEnabled = uris.indices.map { $0 < enabled.count ? enabled[$0] : true }
+
+            tape.load(buffers: buffers, enabled: trackEnabled)
+            self.ensureEngineRunning()
+            return loaded
+        }
+
+        Function("toggleTrack") { (index: Int, enabled: Bool) in
+            self.tape?.setTrackEnabled(index, enabled)
+        }
+
+        // MARK: Transport
+
+        /// Plays from the start of the song
         Function("play") {
-            self.playInternal()
+            guard self.ensureEngineRunning() else { return }
+            self.tape?.play()
         }
 
         Function("pause") {
-            guard !isPaused else { return }
-            lastPauseTime = getCurrentTimeInternal()
-            for player in players { player.pause() }
-            isPaused = true
+            self.tape?.pause()
         }
 
+        /// Continues from the current position
         Function("resume") {
-            guard isPaused else { return }
-            for player in players { player.play() }
-            isPaused = false
+            guard self.ensureEngineRunning() else { return }
+            self.tape?.resume()
         }
 
         Function("stop") {
-            stopAll()
-            seekOffset = 0
-            lastPauseTime = 0
-            isPaused = true
+            self.tape?.stop()
         }
 
         Function("seekTo") { (time: Double) in
-            seekOffset = time
-            lastPauseTime = time
-            scheduleBuffers(from: time)
-            if !isPaused {
-                for player in players { player.play() }
-            }
+            self.tape?.seek(to: time)
         }
 
         Function("setLoop") { (value: Bool) in
-            loop = value
+            self.tape?.setLoop(value)
         }
 
-        // MARK: - Queries
+        // MARK: Reel scrubbing
 
-        Function("getCurrentTime") {
-            getCurrentTimeInternal()
+        Function("beginScrub") {
+            guard let tape = self.tape, tape.hasTracks, self.ensureEngineRunning() else { return }
+            tape.beginScrub()
         }
 
-        Function("getDuration") {
-            guard let longest = audioBuffers.max(by: { $0.frameLength < $1.frameLength }) else {
-                return 0.0
-            }
-            return Double(longest.frameLength) / longest.format.sampleRate
+        /// `rate` is the hand's signed speed: 1.0 = normal forward,
+        /// -1.0 = normal backward, 0 = held still.
+        Function("scrubTo") { (time: Double, rate: Double) in
+            self.tape?.scrub(to: time, rate: rate)
         }
 
-        Function("isPlaying") {
-            guard let first = players.first else { return false }
-            return first.isPlaying && !isPaused
+        Function("endScrub") { (time: Double) in
+            self.tape?.endScrub(at: time)
         }
 
-        // MARK: - Setup
+        // MARK: Queries
 
-        Function("loadAudioInSync") { (uris: [String], enabled: [Bool]) in
-            stopAll()
-
-            players.removeAll()
-            audioBuffers.removeAll()
-            enabledStates = enabled
-            seekOffset = 0
-            lastPauseTime = 0
-            isPaused = true
-
-            for (index, uri) in uris.enumerated() {
-                let path = uri.removingPercentEncoding ?? uri
-                let url = URL(fileURLWithPath: path)
-
-                guard let file = try? AVAudioFile(forReading: url) else { continue }
-
-                let frameCount = AVAudioFrameCount(file.length)
-                guard let buffer = AVAudioPCMBuffer(
-                    pcmFormat: file.processingFormat,
-                    frameCapacity: frameCount
-                ) else { continue }
-
-                try? file.read(into: buffer)
-
-                let player = AVAudioPlayerNode()
-                player.volume = enabled[index] ? 1.0 : 0.0
-
-                engine.attach(player)
-                engine.connect(player, to: engine.mainMixerNode, format: buffer.format)
-
-                players.append(player)
-                audioBuffers.append(buffer)
-            }
-
-            if !engine.isRunning {
-                try? engine.start()
-            }
-
-            return players.count
+        Function("getCurrentTime") { () -> Double in
+            self.tape?.currentTime ?? 0
         }
 
-        Function("toggleTrack") { (index: Int, enabled: Bool) in 
-            guard 
-                index >= 0 && index < self.players.count 
-            else { return } 
-            let player = self.players[index] 
-            self.enabledStates[index] = enabled 
-            player.volume = enabled ? 1.0 : 0.0 
+        Function("getDuration") { () -> Double in
+            self.tape?.duration ?? 0
+        }
+
+        Function("isPlaying") { () -> Bool in
+            self.tape?.isPlaying ?? false
+        }
+
+        /// How loud 7 frequency bands of the playing audio are right now,
+        /// bass first. Raw envelope values (0 = silent); the app scales them.
+        Function("getLevels") { () -> [Double] in
+            self.tape?.levels ?? Array(repeating: 0, count: TapeSourceEngine.bandCount)
+        }
+
+        /// Seconds between the engine rendering audio (when getLevels
+        /// measures it) and it reaching your ears: the output route's latency
+        /// (large on Bluetooth) plus one I/O buffer. The app delays the wave
+        /// by this much so it moves with what you hear.
+        Function("getOutputLatency") { () -> Double in
+            let session = AVAudioSession.sharedInstance()
+            return session.outputLatency + session.ioBufferDuration
         }
     }
 }

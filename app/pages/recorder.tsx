@@ -8,18 +8,19 @@ import {
   useAudioRecorder,
   useAudioRecorderState
 } from 'expo-audio';
-import { Directory, File, Paths } from 'expo-file-system';
+import { File } from 'expo-file-system';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { fetch } from 'expo/fetch';
 import { getAuth } from 'firebase/auth';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import {
   useAnimatedStyle,
   useSharedValue
 } from "react-native-reanimated";
 // import * as AudioInterface from 'tapework-audio-interface';
-import { useRandomClip, useUserInfo } from '../api/tapeworkFunctions';
+import { loadSongInTwoSteps } from '../api/mediaCache';
+import { useClip, useRandomClip, useUserInfo } from '../api/tapeworkFunctions';
 import { useGlobalAudioPlayer } from '../components/AudioPlayerContext';
 import { useAccentColor } from '../components/ColorContext';
 import Header from '../components/header';
@@ -27,12 +28,35 @@ import { ClipDetails } from '../components/mixtape/mixtape';
 import PlayerControls from '../components/playerControls';
 import RecordCountdownModal from '../components/recordCountdownModal';
 import { Text } from '../components/text';
-import { getImageUrl, textColor } from '../constants';
+import { getImageUrl, iconSize, textColor } from '../constants';
+import { MaterialSymbol, SYMBOL_SIZE } from '../components/materialSymbols';
 
 export const FFT_SIZE = 512;
 export const GROUP_QUANTITY = 32;
 export const PLAYER_WIDTH = 250;
 const scale = Platform.OS === 'android' ? .5 : 1;
+
+// iOS sends audio to the earpiece in recording mode, so switch to it only
+// while a take is being recorded, and back to playback mode right after.
+// The app starts in playback mode (the audio module sets it at launch).
+let inRecordingMode = false;
+const setRecordingMode = async (recording: boolean) => {
+  // Only touch the audio session when the mode actually changes. Each change
+  // can make iOS restart the audio engine on the main thread, which froze the
+  // previous screen on display while the recorder was opening.
+  if (recording === inRecordingMode) return;
+  inRecordingMode = recording;
+  try {
+    await setAudioModeAsync({
+      playsInSilentMode: true,
+      allowsRecording: recording,
+      // Keep playing when the app is in the background or the phone locks
+      shouldPlayInBackground: true,
+    });
+  } catch (e) {
+    console.warn('Failed to set audio mode', e);
+  }
+};
 
 export interface RecorderProps {
   baseCompositeId: string,
@@ -42,7 +66,8 @@ export interface RecorderProps {
 export default function Recorder(props: RecorderProps) {
 
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const [recordingName, setRecordingName] = useState<string>('New recording');
+  // Starts empty so the title bubble shows its "Name your recording" placeholder
+  const [recordingName, setRecordingName] = useState<string>('');
   const [audioUri, setAudioUri] = useState('');
   const recorderState = useAudioRecorderState(audioRecorder);
   const player = useGlobalAudioPlayer();
@@ -51,7 +76,10 @@ export default function Recorder(props: RecorderProps) {
   const [playing, setPlaying] = useState(false);
   const [heightSet, setHeightSet] = useState([[0, 0, 0, 0, 0, 0, 0]]);
   const router = useRouter();
-  const { newRecording } = useLocalSearchParams<{ newRecording: number }>();
+  // newRecording "1": start blank. Otherwise record over a song: compositeId
+  // if given (feed or artist page's current song), else the feed's song.
+  const { newRecording, compositeId } = useLocalSearchParams<{ newRecording?: string; compositeId?: string }>();
+  const isNewRecording = String(newRecording) === '1';
   const [clipDataList, setClipDataList] = useState<ClipDetails[]>([]);
   const [newClipData, setNewClipData] = useState<ClipDetails>({
     title: '',
@@ -63,6 +91,10 @@ export default function Recorder(props: RecorderProps) {
     id: ''
   });
   const [modalVisible, setModalVisible] = useState(false);
+  // True from the moment record is tapped (countdown included) until the take
+  // stops, so the playback controls hide immediately, not when the mic starts
+  const [takeInProgress, setTakeInProgress] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState(false);
 
   const auth = getAuth();
   const user = auth.currentUser;
@@ -89,19 +121,9 @@ export default function Recorder(props: RecorderProps) {
 
   //loop length is player.duration
 
-  const download = async (url: string) => {
-    const localDirectory = new Directory(Paths.cache, `clips/${Date.now()}`);
-
-    if (!localDirectory.exists) {
-      localDirectory.create();
-    }
-
-    // const filePath = localDirectory.createFile(`${Date.now()}.m4a`, 'audio/mp4'); // 👈 FILE, not directory
-    // const filePath = localDirectory.
-
-    const result = await File.downloadFileAsync(url, localDirectory, { idempotent: true });
-    return result.uri
-  };
+  // Which song is current, so an older song's downloads finishing late
+  // can't replace a newer one
+  const songToken = useRef(0);
 
   useEffect(() => {
     const toggleClips = async () => {
@@ -119,9 +141,19 @@ export default function Recorder(props: RecorderProps) {
     if (recorderState.isRecording) {
       stopRecording();
     } else {
-      await audioRecorder.prepareToRecordAsync({ isMeteringEnabled: true, ...RecordingPresets.HIGH_QUALITY });
-      audioRecorder.record();
-      play();
+      // Recording mode only for the length of the take: on iOS it routes
+      // playback to the earpiece, so it must not stay on afterwards.
+      try {
+        await setRecordingMode(true);
+        await audioRecorder.prepareToRecordAsync({ isMeteringEnabled: true, ...RecordingPresets.HIGH_QUALITY });
+        audioRecorder.record();
+        play();
+      } catch (e) {
+        // The mic didn't start: end the take so the controls come back
+        console.warn('Failed to start recording', e);
+        setTakeInProgress(false);
+        await setRecordingMode(false);
+      }
     }
   };
 
@@ -137,9 +169,12 @@ export default function Recorder(props: RecorderProps) {
 
 
   const stopRecording = async () => {
+    // The take is over: playback controls come back once the take has loaded
+    setTakeInProgress(false);
     // The recording will be available on `audioRecorder.uri`.
     await audioRecorder.stop();
-    // player.replace(audioRecorder.uri);
+    // Back to playback mode so previews and the feed use the speaker again
+    await setRecordingMode(false);
 
     if (audioRecorder.uri) {
       setAudioUri(audioRecorder.uri);
@@ -153,30 +188,51 @@ export default function Recorder(props: RecorderProps) {
   };
 
   useEffect(() => {
-    (async () => {
+    // Let the screen draw first, then check the mic permission (the feed
+    // already asked, so this is normally instant). Playback mode is already
+    // on; record() switches to recording mode only for the length of a take.
+    const frame = requestAnimationFrame(async () => {
       const status = await AudioModule.requestRecordingPermissionsAsync();
       if (!status.granted) {
         alert('Permission to access microphone was denied');
       }
+    });
 
-      setAudioModeAsync({
-        playsInSilentMode: true,
-        allowsRecording: true,
-      });
-    })();
+    // Leaving the screen (even mid-take): stop recording and restore playback
+    // mode, or the feed keeps playing through the earpiece.
+    return () => {
+      cancelAnimationFrame(frame);
+      // The recorder hook may already have released its native object by
+      // the time this cleanup runs, so a synchronous throw is possible here.
+      try {
+        if (audioRecorder.isRecording) {
+          audioRecorder.stop().catch(() => { });
+        }
+      } catch (e) { }
+      setRecordingMode(false);
+    };
   }, []);
 
-  useEffect(() => {
-    if (randomClipResponse && newRecording == 0) {
-      const updateClips = async () => {
-        const clipsWithUrisDownloaded = await Promise.all(randomClipResponse.clipData.map(async clip =>
-          ({ ...clip, artUri: getImageUrl(clip.artistId), enabled: true, streamUri: await download(clip.streamUrl) })));
+  // The song to record over. The feed and artist page store each song's data
+  // as it's shown, so this is usually already cached.
+  const { data: chosenSongResponse } = useClip(user, compositeId || '');
+  const backingSong = compositeId ? chosenSongResponse : randomClipResponse;
 
-        setClipDataList(clipsWithUrisDownloaded);
-      };
-      updateClips();
+  useEffect(() => {
+    if (isNewRecording) {
+      // Blank recording: no backing tracks. Also cancels a backing song that
+      // was still loading when New was tapped.
+      songToken.current++;
+      setClipDataList([]);
+      return;
     }
-  }, [randomClipResponse]);
+    if (backingSong?.clipData) {
+      // Art shows right away; audio follows from the shared download cache
+      // (usually instant: it's the song that was just playing)
+      const token = ++songToken.current;
+      loadSongInTwoSteps(backingSong.clipData, setClipDataList as any, () => token === songToken.current);
+    }
+  }, [backingSong, isNewRecording]);
 
   useEffect(() => {
     if (userResponse) {
@@ -206,21 +262,22 @@ export default function Recorder(props: RecorderProps) {
           "Authorization": `Bearer ${idToken}`,
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({ fileName: `${recordingName}.m4a`, mediaType: 'clip', clipIds: clipDataList.map(clip => clip.id).join(',') })
+        // Unnamed recordings save as "New recording", not a bare ".m4a"
+        body: JSON.stringify({ fileName: `${recordingName.trim() || 'New recording'}.m4a`, mediaType: 'clip', clipIds: clipDataList.map(clip => clip.id).join(',') })
       });
       return response;
     }
 
     getUploadUrl()
       .then(async response => {
-        const data = await response.json(); // <-- Parse the JSON body
+        const data = await response.json();
 
         try {
           if (!data.uploadUrl) {
             throw new Error('no upload url');
           }
 
-          const response = await fetch(data.uploadUrl, {
+          await fetch(data.uploadUrl, {
             method: 'PUT',
             body: file.readableStream(),
             headers: {
@@ -228,7 +285,7 @@ export default function Recorder(props: RecorderProps) {
               'x-goog-meta-clip-ids': clipDataList.map(clip => clip.id).join(',')
             },
           });
-          router.navigate('/pages/player');
+          setSaveSuccess(true);
 
         } catch (error) {
           console.log(error);
@@ -237,14 +294,17 @@ export default function Recorder(props: RecorderProps) {
       .catch(error => console.error(error));
   }
 
+  // Back to wherever the recorder was opened from (feed or artist page)
   const leftContent = (<TouchableOpacity onPress={() => {
-    router.navigate('/pages/player');
-  }}>
-    <Ionicons name="caret-back-outline" size={25} color={textColor} />
+    router.canGoBack() ? router.back() : router.navigate('/feed');
+  }} hitSlop={10}>
+    <MaterialSymbol name="arrow_back_ios_new" size={SYMBOL_SIZE.back} color={textColor} />
   </TouchableOpacity>);
 
-  const rightContent = (<TouchableOpacity onPress={async () => await onSave()}>
-    <Text style={styles.optionName}>Save</Text>
+  // Save top right; dimmed and disabled until there's a take to save
+  const canSave = !!audioUri && !recorderState.isRecording;
+  const rightContent = (<TouchableOpacity onPress={async () => await onSave()} disabled={!canSave} hitSlop={10}>
+    <Text style={[styles.headerAction, !canSave && styles.headerActionDisabled]}>Save</Text>
   </TouchableOpacity>);
 
   const animatedStyleSong = useAnimatedStyle(() => ({
@@ -264,11 +324,31 @@ export default function Recorder(props: RecorderProps) {
   return (
     <View style={styles.container}>
       <RecordCountdownModal modalVisible={modalVisible} updateModalVisible={setModalVisible} onComplete={() => record(play)}></RecordCountdownModal>
+
+      {/* Success overlay */}
+      {saveSuccess && (
+        <View style={styles.successOverlay}>
+          <Text style={styles.successEmoji}>✅</Text>
+          <Text style={styles.successTitle}>Shared!</Text>
+          <Text style={styles.successSubtitle}>Your layer has been added to the feed</Text>
+          <View style={styles.successButtons}>
+            <TouchableOpacity style={styles.successSecondary} onPress={() => router.navigate('/feed')}>
+              <Text style={styles.successSecondaryText}>Back to feed</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.successPrimary} onPress={() => { setSaveSuccess(false); setAudioUri(''); }}>
+              <Text style={styles.successPrimaryText}>Record more</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+
       <Header
         leftContent={leftContent}
         rightContent={rightContent}
-        centerContent={undefined}
+        centerContent={null}
         backgroundImageSource={newClipData.artUri}
+        // Only as tall as its buttons; the art is centered in the space below
+        style={{ flex: 0 }}
       />
       <PlayerControls
         onAdd={() => { }}
@@ -276,9 +356,16 @@ export default function Recorder(props: RecorderProps) {
         isPlaying={playing}
         onNext={() => { }}
         onPrev={() => { }}
-        onRecord={() => recorderState.isRecording ? record() : setModalVisible(true)}
-        style={{ marginBottom: 50 }}
+        onRecord={() => {
+          if (recorderState.isRecording) {
+            record(); // stops the take
+          } else {
+            setTakeInProgress(true); // hide playback right away, before the countdown
+            setModalVisible(true);
+          }
+        }}
         isRecording={recorderState.isRecording}
+        takeInProgress={takeInProgress}
         heights={heightSet[0]}
         currentTime={player.currentTime}
         duration={player.duration}
@@ -318,10 +405,65 @@ const styles = StyleSheet.create({
     textAlign: 'left',
     maxWidth: '90%', // keep it from overflowing horizontally
   },
-  optionName: {
-    color: textColor,
-    fontSize: 16,
-    marginBottom: 20,
+  headerAction: {
+    color: '#FF2400',
+    fontSize: 17,
+    fontWeight: '700',
+  },
+  headerActionDisabled: {
+    opacity: 0.35,
+  },
+  successOverlay: {
+    position: 'absolute',
+    inset: 0,
+    top: 0, left: 0, right: 0, bottom: 0,
+    backgroundColor: 'rgba(0,0,0,0.88)',
+    zIndex: 100,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  successEmoji: {
+    fontSize: 48,
+  },
+  successTitle: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: '#fff',
+    fontFamily: 'Quicksand_600SemiBold',
+  },
+  successSubtitle: {
+    fontSize: 14,
+    color: 'rgba(255,255,255,0.5)',
     textAlign: 'center',
+    maxWidth: 220,
+  },
+  successButtons: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 10,
+  },
+  successSecondary: {
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
+  },
+  successSecondaryText: {
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  successPrimary: {
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 20,
+    backgroundColor: '#FF2400',
+  },
+  successPrimaryText: {
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: '700',
   },
 });

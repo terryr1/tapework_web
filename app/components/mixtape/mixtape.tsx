@@ -20,6 +20,7 @@ type Props = {
     onClick: Function;
     isPlaying: boolean;
     updateClip: Function;
+    scrubbable?: boolean;
 };
 
 
@@ -53,6 +54,7 @@ export default function Mixtape(props: Props) {
                     size={reelSize}
                     isPlaying={props.isPlaying}
                     speed="left"
+                    scrubbable={props.scrubbable ?? true}
                 />
             </View>
         </View>

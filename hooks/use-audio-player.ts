@@ -1,11 +1,25 @@
 import { NativeAudioInterfaceModule } from '@/modules/native-audio-interface';
 import { useEffect, useRef, useState } from 'react';
+import { Platform } from 'react-native';
+
+// Audible reel scrubbing is only implemented in the iOS native module. It
+// also needs a native build that includes it: an older installed build has
+// the new JS but not the new Swift functions. Everywhere it's missing, the
+// reel still moves the playhead and seeks on release.
+const supportsAudioScrub =
+  Platform.OS === 'ios' &&
+  typeof NativeAudioInterfaceModule.beginScrub === 'function' &&
+  typeof NativeAudioInterfaceModule.scrubTo === 'function' &&
+  typeof NativeAudioInterfaceModule.endScrub === 'function';
+
+let warnedNoAudioScrub = false;
 
 export const useAudioPlayer = () => {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const intervalRef = useRef(0);
+  const scrubbingRef = useRef(false);
 
   // Start time tracking when playing
   const startTimeTracking = async () => {
@@ -14,6 +28,9 @@ export const useAudioPlayer = () => {
     }
 
     intervalRef.current = setInterval(async () => {
+      // While scrubbing, the reel drives currentTime directly
+      if (scrubbingRef.current) return;
+
       const time = await NativeAudioInterfaceModule.getCurrentTime();
       setCurrentTime(time);
 
@@ -42,6 +59,12 @@ export const useAudioPlayer = () => {
     const dur = await NativeAudioInterfaceModule.getDuration();
     const time = await NativeAudioInterfaceModule.getCurrentTime();
 
+    // Loading replaces the song and leaves the native player paused at 0.
+    // Match that here, or the button keeps showing pause over a silent song.
+    if (intervalRef.current) {
+      clearInterval(intervalRef.current);
+    }
+    setIsPlaying(false);
     setCurrentTime(time);
     setDuration(dur);
 
@@ -77,6 +100,48 @@ export const useAudioPlayer = () => {
     // startTimeTracking();
   };
 
+  // Reel scrubbing: audio follows the reel while held, like a record.
+  const beginScrub = () => {
+    scrubbingRef.current = true;
+    if (intervalRef.current) {
+      clearInterval(intervalRef.current);
+    }
+    if (supportsAudioScrub) {
+      NativeAudioInterfaceModule.beginScrub();
+    } else if (!warnedNoAudioScrub) {
+      warnedNoAudioScrub = true;
+      console.warn(
+        'Reel scrubbing is silent: the installed app build does not include the native scrub code. Install a newer development build.'
+      );
+    }
+  };
+
+  const scrubTo = (timeInSeconds: number, rate: number) => {
+    if (!scrubbingRef.current) return;
+    setCurrentTime(timeInSeconds);
+    if (supportsAudioScrub) {
+      NativeAudioInterfaceModule.scrubTo(timeInSeconds, rate);
+    }
+  };
+
+  const endScrub = async (timeInSeconds: number) => {
+    if (!scrubbingRef.current) return;
+    scrubbingRef.current = false;
+
+    if (supportsAudioScrub) {
+      NativeAudioInterfaceModule.endScrub(timeInSeconds);
+    } else {
+      await NativeAudioInterfaceModule.seekTo(timeInSeconds);
+    }
+
+    setCurrentTime(timeInSeconds);
+    const playing = await NativeAudioInterfaceModule.isPlaying();
+    setIsPlaying(playing);
+    if (playing) {
+      startTimeTracking();
+    }
+  };
+
   const stop = async () => {
     await NativeAudioInterfaceModule.stop();
     setIsPlaying(false);
@@ -107,6 +172,9 @@ export const useAudioPlayer = () => {
     seekTo,
     stop,
     toggleTrack,
-    setLoop
+    setLoop,
+    beginScrub,
+    scrubTo,
+    endScrub
   };
 };

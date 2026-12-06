@@ -1,14 +1,17 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { User } from "firebase/auth";
+import { setImageVersion } from "../constants";
 
 const staleTime = 15 * 60 * 1000; // 15 minutes
 
-const getRandomClipUrl = async (user: User) => {
-    console.log("GETTING RANDOM CLIP AGAIN");
-
+/**
+ * The next song in the feed. `peek`: just look at what Next would give,
+ * without moving the feed forward (used to download it ahead of time).
+ */
+export const getRandomClipUrl = async (user: User, peek = false) => {
     const idToken = await user.getIdToken();
 
-    const response = await fetch("https://tapework-6sddqqy7.uc.gateway.dev/get-random-clip-url", {
+    const response = await fetch(`https://tapework-6sddqqy7.uc.gateway.dev/get-random-clip-url${peek ? '?peek=1' : ''}`, {
         method: "GET",
         headers: {
             "Authorization": `Bearer ${idToken}`,
@@ -22,14 +25,34 @@ export function useRandomClip(user: User, enabled = true) {
     return useQuery({
         queryKey: ['randomClip', user.uid],
         queryFn: () => getRandomClipUrl(user),
-        enabled: !!user,
+        enabled: !!user && enabled,
         staleTime: staleTime,
     });
 }
 
-const getClip = async (user: User, clipId: string) => {
-    console.log("GETTING CLIP: ", clipId);
+export const getPrevClip = async (user: User) => {
+    const idToken = await user.getIdToken();
 
+    const response = await fetch("https://tapework-6sddqqy7.uc.gateway.dev/get-prev-clip", {
+        method: "GET",
+        headers: {
+            "Authorization": `Bearer ${idToken}`,
+        },
+    });
+
+    return response.json()
+}
+
+// export function usePrevClip(user: User, enabled = true) {
+//     return useQuery({
+//         queryKey: ['prevClip', user.uid],
+//         queryFn: () => getPrevClip(user),
+//         enabled: !!user,
+//         staleTime: staleTime,
+//     });
+// }
+
+export const getClip = async (user: User, clipId: string) => {
     const idToken = await user.getIdToken();
 
     const response = await fetch(`https://tapework-6sddqqy7.uc.gateway.dev/get-clip-url?clipId=${clipId}`, {
@@ -46,7 +69,9 @@ export function useClip(user: User, clipId: string, enabled = true) {
     return useQuery({
         queryKey: ['clip', user.uid, clipId],
         queryFn: () => getClip(user, clipId),
-        enabled: !!user,
+        // No song id yet (e.g. a screen still picking one): don't call the
+        // server with an empty id, which fails
+        enabled: !!user && !!clipId && enabled,
         staleTime: staleTime,
     });
 }
@@ -62,7 +87,11 @@ const getUserInfo = async (user: User | null) => {
             "Authorization": `Bearer ${idToken}`,
         },
     });
-    return response.json();
+    const data = await response.json();
+    // Your photo's URL gets its "last changed" time, so a new photo shows
+    // everywhere instead of a cached old one
+    if (user) setImageVersion(user.uid, data?.userData?.imageUpdatedAt);
+    return data;
 }
 
 export function useUserInfo(user: User | null, enabled = true) {
@@ -74,7 +103,8 @@ export function useUserInfo(user: User | null, enabled = true) {
     });
 }
 
-const getArtistClips = async (user: User | null, artistId: string) => {
+// Exported so the feed can pre-load the artist page's song list
+export const getArtistClips = async (user: User | null, artistId: string) => {
     console.log("GETTING ARTIST CLIPS artistId: ", artistId);
 
     const idToken = await user?.getIdToken();
@@ -92,7 +122,119 @@ export function useArtistClips(user: User | null, artistId: string, enabled = tr
     return useQuery({
         queryKey: ['artistClips', user?.uid, artistId],
         queryFn: () => getArtistClips(user, artistId),
+        enabled: !!user && !!artistId && enabled,
+        staleTime: staleTime,
+    });
+}
+
+const searchArtists = async (user: User | null, searchTerm: string) => {
+    if(!searchTerm || searchTerm.length == 0) {
+        return {};
+    }
+
+    const idToken = await user?.getIdToken();
+
+    // Encoded, so spaces, '&' or '#' in a search don't break the request
+    const response = await fetch(`https://tapework-6sddqqy7.uc.gateway.dev/search-artists?searchTerm=${encodeURIComponent(searchTerm)}`, {
+        method: "GET",
+        headers: {
+            "Authorization": `Bearer ${idToken}`,
+        },
+    });
+    return response.json();
+}
+
+export function useSearchArtists(user: User | null, searchTerm: string, enabled = true) {
+    return useQuery({
+        queryKey: ['searchArtists', user?.uid, searchTerm],
+        queryFn: () => searchArtists(user, searchTerm),
         enabled: !!user,
         staleTime: staleTime,
     });
+}
+
+// --- Likes ---
+// Called on the function URLs directly: the API gateway's config doesn't
+// have these routes yet (see openapi/tapework-api.yaml in tapework_service).
+// The functions check the Firebase sign-in themselves.
+const FUNCTIONS_URL = 'https://us-central1-tapework-4d285.cloudfunctions.net';
+
+type LikedSong = { compositeId: string; compositeData: any };
+type LikedClipsResponse = { data: LikedSong[] };
+
+const likedClipsKey = (uid?: string) => ['likedClips', uid];
+
+const getLikedClips = async (user: User): Promise<LikedClipsResponse> => {
+    const idToken = await user.getIdToken();
+    const response = await fetch(`${FUNCTIONS_URL}/getLikedClips`, {
+        headers: { "Authorization": `Bearer ${idToken}` },
+    });
+    if (!response.ok) throw new Error(`getLikedClips failed (${response.status})`);
+    return response.json();
+}
+
+/** The signed-in user's liked songs, most recently liked first */
+export function useLikedClips(user: User | null) {
+    return useQuery({
+        queryKey: likedClipsKey(user?.uid),
+        queryFn: () => getLikedClips(user as User),
+        enabled: !!user,
+        staleTime: staleTime,
+    });
+}
+
+/**
+ * Like or unlike a song. The heart and the Liked list update right away;
+ * if the request fails they go back to how they were.
+ * `compositeData` (title, artist, ...) lets a new like show in the Liked
+ * list straight away instead of after the list reloads.
+ */
+export function useToggleLike(user: User | null) {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async ({ compositeId, liked }: { compositeId: string; liked: boolean; compositeData?: any }) => {
+            const idToken = await user?.getIdToken();
+            const response = await fetch(`${FUNCTIONS_URL}/likeClip`, {
+                method: "POST",
+                headers: {
+                    "Authorization": `Bearer ${idToken}`,
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({ compositeId, liked }),
+            });
+            if (!response.ok) throw new Error(`likeClip failed (${response.status})`);
+            return response.json();
+        },
+        onMutate: async ({ compositeId, liked, compositeData }) => {
+            const key = likedClipsKey(user?.uid);
+            await queryClient.cancelQueries({ queryKey: key });
+            const previous = queryClient.getQueryData<LikedClipsResponse>(key);
+            const others = (previous?.data ?? []).filter((song) => song.compositeId !== compositeId);
+            queryClient.setQueryData<LikedClipsResponse>(key, {
+                data: liked ? [{ compositeId, compositeData: compositeData ?? {} }, ...others] : others,
+            });
+            return { previous };
+        },
+        onError: (error, _vars, context) => {
+            console.error('Like failed', error);
+            queryClient.setQueryData(likedClipsKey(user?.uid), context?.previous);
+        },
+        onSettled: () => {
+            queryClient.invalidateQueries({ queryKey: likedClipsKey(user?.uid) });
+        },
+    });
+}
+
+/** Whether a song is liked, and a function to flip it */
+export function useLike(user: User | null, compositeId: string | undefined, compositeData?: any) {
+    const { data } = useLikedClips(user);
+    const toggle = useToggleLike(user);
+    const liked = !!compositeId && !!data?.data.some((song) => song.compositeId === compositeId);
+    return {
+        liked,
+        toggleLike: () => {
+            if (!compositeId) return;
+            toggle.mutate({ compositeId, liked: !liked, compositeData });
+        },
+    };
 }

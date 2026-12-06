@@ -1,6 +1,6 @@
 import Color from 'color';
-import React, { useEffect, useRef, useState } from 'react';
-import { Animated, PanResponder, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { PanResponder, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { Text } from './text';
 
 type Props = {
@@ -21,70 +21,87 @@ function formatTime(seconds: number): string {
 
 const recorderColor = '#FF2400' //#FC3158;
 
+// Height of the invisible touch area around the 6pt track. 44pt is Apple's
+// minimum comfortable touch target; the visible bar is unchanged.
+const TOUCH_HEIGHT = 44;
+// The visible 6pt track sits this far inside the touch area, top and bottom
+export const TRACK_INSET = (TOUCH_HEIGHT - 6) / 2;
+
+const clamp01 = (value: number) => Math.min(Math.max(value, 0), 1);
+
 export default function PlaybackProgressBar(props: Props) {
-  const [isDragging, setIsDragging] = useState(false);
-  const [dragProgress, setDragProgress] = useState(0);
-  const containerWidth = useRef(0);
+  // While dragging, the bar and time label follow the finger. The song only
+  // seeks on release, so dragging the bar is silent.
+  const [dragProgress, setDragProgress] = useState<number | null>(null);
+  const [trackWidth, setTrackWidth] = useState(0);
 
-  const pan = useRef(new Animated.Value(0)).current;
-  const progressXRef = useRef(0);
-  const dragXRef = useRef(0);
-  const progressPosition = containerWidth.current * props.progress;
+  // The PanResponder is created once, so it reads current values from refs
+  // instead of capturing the first render's props.
+  const onSeekRef = useRef(props.onSeek);
+  onSeekRef.current = props.onSeek;
+  const widthRef = useRef(0);
+  widthRef.current = trackWidth;
 
-  useEffect(() => {
-    progressXRef.current = containerWidth.current * props.progress;
-  }, [containerWidth, props.progress]);
+  const drag = useRef({ startX: 0, progress: 0 }).current;
 
   const panResponder = useRef(
     PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
-      onPanResponderMove: (_, { dx }) => {
-        const clampedDx = Math.min(
-          Math.max(dx, -progressXRef.current),
-          containerWidth.current - progressXRef.current
-        );
-
-        dragXRef.current = clampedDx;
-        pan.setValue(clampedDx);
+      // Don't let a parent (like a scroll view) take the drag over midway
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: (evt) => {
+        // Touching anywhere on the bar jumps the thumb to that spot
+        drag.startX = evt.nativeEvent.locationX;
+        drag.progress = widthRef.current > 0 ? clamp01(drag.startX / widthRef.current) : 0;
+        setDragProgress(drag.progress);
       },
-      onPanResponderGrant: (evt, gestureState) => {
-        setIsDragging(true);
-        // pan.setOffset(containerWidth * props.progress);
-        pan.setValue(containerWidth.current * props.progress);
+      onPanResponderMove: (_, gesture) => {
+        if (widthRef.current <= 0) return;
+        drag.progress = clamp01((drag.startX + gesture.dx) / widthRef.current);
+        setDragProgress(drag.progress);
       },
       onPanResponderRelease: () => {
-        // pan.setVa();
-        setIsDragging(false);
-        props.onSeek ? props.onSeek((progressXRef.current + dragXRef.current) / containerWidth.current) : null;
+        onSeekRef.current?.(drag.progress);
+        setDragProgress(null);
+      },
+      onPanResponderTerminate: () => {
+        setDragProgress(null);
       },
     }),
   ).current;
 
+  const dragging = dragProgress !== null;
+  const shownProgress = clamp01(dragging ? dragProgress : props.progress || 0);
+  const shownTime = dragging ? dragProgress * props.duration : props.currentTime;
+  const fillColor = props.isRecording ? recorderColor : 'white';
+  const trackColor = props.isRecording ? Color(recorderColor).alpha(.4).hexa() : 'rgba(255,255,255,.4)';
+  const thumbX = trackWidth * shownProgress;
 
   return (
     <View style={[styles.wrapper, props.style]}>
-      {/* Current time */}
+      {/* Current time (follows the thumb while dragging) */}
       <Text style={[styles.timeText, { color: 'white' }]}>
-        {formatTime(props.currentTime)}
+        {formatTime(shownTime)}
       </Text>
-      <View style={[{ ...styles.container, backgroundColor: props.isRecording ? Color(recorderColor).alpha(.4).hexa() : 'rgba(255,255,255,.4)' }]}
-        onLayout={(event) => {
-          const { width } = event.nativeEvent.layout;
-          containerWidth.current = width;
-        }}>
 
-        <Animated.View style={[styles.bar, { width: isDragging ? Animated.add(progressPosition, pan) : progressPosition, backgroundColor: props.isRecording ? recorderColor : 'white' }]} />
-        <Animated.View
-          style={{
-            transform: [{ translateX: isDragging ? Animated.add(progressPosition, pan) : progressPosition }],
-            position: 'absolute',
-            bottom: -4, left: -4
-          }}
-          {...panResponder.panHandlers}>
-          <View style={{ ...styles.box, backgroundColor: props.isRecording ? recorderColor : 'white' }} />
-        </Animated.View>
-
+      {/* Tall invisible touch area; the visible track sits centered inside it */}
+      <View
+        style={styles.touchArea}
+        onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
+        {...panResponder.panHandlers}
+      >
+        <View pointerEvents="none" style={[styles.container, { backgroundColor: trackColor }]}>
+          <View style={[styles.bar, { width: thumbX, backgroundColor: fillColor }]} />
+          <View
+            style={[
+              styles.box,
+              { backgroundColor: fillColor, transform: [{ translateX: thumbX }] },
+            ]}
+          />
+        </View>
       </View>
+
       {/* Duration */}
       <Text style={[styles.timeText, { color: 'white', textAlign: 'right' }]}>
         {formatTime(props.duration)}
@@ -93,11 +110,14 @@ export default function PlaybackProgressBar(props: Props) {
 }
 
 const styles = StyleSheet.create({
+  touchArea: {
+    flex: 1,
+    height: TOUCH_HEIGHT,
+    justifyContent: 'center',
+  },
   container: {
     height: 6,
-    backgroundColor: 'rgba(255,255,255,.4)',
     borderRadius: 5,
-    flex: 1
   },
   bar: {
     height: 6,
@@ -105,6 +125,9 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 5,
   },
   box: {
+    position: 'absolute',
+    bottom: -4,
+    left: -2.5,
     height: 15,
     width: 5,
     borderRadius: 5,
@@ -113,13 +136,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontVariant: ['tabular-nums'],
     minWidth: 40,
-    // backgroundColor: 'red'
   },
   wrapper: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     justifyContent: 'space-between',
-    // backgroundColor: 'green'
   },
 });

@@ -1,16 +1,21 @@
-import { useAudioPlayer } from '@/hooks/use-audio-player';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Directory, File, Paths } from 'expo-file-system';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useTabPath } from '../components/tabBar';
 import { getAuth } from "firebase/auth";
-import React, { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
-import { useArtistClips, useClip, useRandomClip, useUserInfo } from '../api/tapeworkFunctions';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, LayoutChangeEvent, Pressable, ScrollView, StyleSheet, TouchableOpacity, UIManager, View } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { useQueryClient } from '@tanstack/react-query';
+import { preloadSong } from '../api/mediaCache';
+import { getClip, useArtistClips, useClip, useLike, useLikedClips, useUserInfo } from '../api/tapeworkFunctions';
+import { useNowPlaying } from '../components/NowPlayingContext';
+import { useGlobalAudioPlayer } from '../components/AudioPlayerContext';
 import Header from '../components/header';
 import { ClipDetails } from '../components/mixtape/mixtape';
-import PlayerControls2 from '../components/playerControlsView2';
-import { BoldText } from '../components/text';
-import { getImageUrl } from '../constants';
+import PlayerControls2, { ART_TO_PROGRESS_GAP } from '../components/playerControlsView2';
+import { MaterialSymbol, SYMBOL_SIZE } from '../components/materialSymbols';
+import { BoldText, Text } from '../components/text';
+import { getImageUrl, iconSize } from '../constants';
 
 export const FFT_SIZE = 512;
 export const GROUP_QUANTITY = 32;
@@ -18,19 +23,53 @@ export const PLAYER_WIDTH = 250;
 const textColor = 'white';
 const scale = .5;//Platform.OS === 'android' ? .5 : 1;
 
-export default function Artist() {
-    const player = useAudioPlayer();
+type ArtistProps = {
+    // Show this artist (the You tab passes the signed-in user). Without it,
+    // the artist comes from the route (search, a song's artist name).
+    artistId?: string;
+    // 'liked': the signed-in user's liked songs instead of one artist's
+    mode?: 'artist' | 'liked';
+    // Shown as a tab (no back button)
+    inTab?: boolean;
+};
+
+export default function Artist(props: ArtistProps) {
+    const isLiked = props.mode === 'liked';
+    // The app's one shared player. (A screen's own useAudioPlayer() stops
+    // the music when the screen closes, e.g. going back to the feed.)
+    const player = useGlobalAudioPlayer();
     const [playing, setPlaying] = useState(false);
-    const [clips, setClips] = useState<ClipDetails[]>([{ streamUri: '', title: '', artistName: '', artistId: '', artUri: '', id: '', enabled: false }]);
+    // The shared song: the same one the feed and the other tabs show
+    const nowPlaying = useNowPlaying();
+    const clips = nowPlaying.clips;
+    const clipId = nowPlaying.compositeId;
     const [menuOpen, setMenuOpen] = useState(false);
+
     const [selectedFeed, setSelectedFeed] = useState('discover');
     const router = useRouter();
+    // Opens pages inside the current tab, keeping the tab bar
+    const tabPath = useTabPath();
     const [currentlySelectedClip, setCurrrentlySelectedClip] = useState<ClipDetails>(clips[0]);
     const [userInfo, setUserInfo] = useState();
     const auth = getAuth();
     const user = auth.currentUser;
-    const [artistId, setArtistId] = useState('');
-    const [clipId, setClipId] = useState('');
+    // songId: opened from a song in search; select and play it
+    const { artistId: routeParamArtistId, songId: routeSongId } =
+        useLocalSearchParams<{ artistId: string; songId?: string }>();
+    const routeArtistId = props.artistId ?? routeParamArtistId;
+    const [artistId, setArtistId] = useState(routeArtistId || '');
+    // A song picked on this page, fetched and then shown everywhere.
+    // `requestNonce` lets picking the same song again (after another tab
+    // changed it) still take effect.
+    const [requestedId, setRequestedId] = useState('');
+    const [requestNonce, setRequestNonce] = useState(0);
+    const handledNonce = useRef(0);
+    const setClipId = (id: string) => {
+        setRequestedId(id);
+        setRequestNonce((n) => n + 1);
+    };
+    const [subscriberCount, setSubscriberCount] = useState<number | null>(null);
+    const [isSubscribed, setIsSubscribed] = useState(false);
 
     if (!user) {
         throw new Error("User not signed in");
@@ -42,60 +81,143 @@ export default function Artist() {
 
     const {
         data: artistClipsResponse,
-    } = useArtistClips(user, artistId);
+    } = useArtistClips(user, artistId, !isLiked);
+    const { data: likedClipsResponse } = useLikedClips(user);
+    // The list on this page: the artist's songs, or your liked songs
+    const listResponse = isLiked ? likedClipsResponse : artistClipsResponse;
+    const songs = listResponse?.data ?? [];
+    // Set when a song is tapped, so it plays as soon as it finishes loading
+    const [playOnLoad, setPlayOnLoad] = useState(false);
 
-    const {
-        data: randomClipResponse,
-        isLoading,
-        isFetching,
-        refetch,
-    } = useRandomClip(user);
+    // --- The song list is the queue for next / previous ---
+    // Like the feed, the new song keeps playing if one was playing, and
+    // stays paused if not (continuePlayingOnSongChange on the controls).
+    const currentSongIndex = () => songs.findIndex((song: any) => song.compositeId === clipId);
+
+    const playNextSong = () => {
+        if (songs.length === 0) return;
+        const index = currentSongIndex();
+        // After the last song, wrap around to the first
+        const next = songs[(index + 1) % songs.length];
+        if (next && next.compositeId !== clipId) {
+            setClipId(next.compositeId);
+        }
+    };
+
+    const playPreviousSong = async () => {
+        if (songs.length === 0) return;
+        // Standard music-app behaviour: past the first few seconds, previous
+        // restarts the current song; near the start, it goes back a song
+        if (globalPlayer.currentTime > 3) {
+            await globalPlayer.seekTo(0);
+            return;
+        }
+        const index = currentSongIndex();
+        // From the first song, wrap around to the last
+        const previous = songs[index <= 0 ? songs.length - 1 : index - 1];
+        if (previous && previous.compositeId !== clipId) {
+            setClipId(previous.compositeId);
+        }
+    };
+    // The shared player drives the controls, so read playback state from it
+    const globalPlayer = useGlobalAudioPlayer();
 
     const {
         data: clipResponse,
-    } = useClip(user, clipId);
+    } = useClip(user, requestedId);
 
-    const download = async (url: string) => {
-        const clipsDir = new Directory(Paths.cache, 'clips');
+    const subscribe = async () => {
+        const idToken = await auth.currentUser?.getIdToken();
+        console.log(idToken);
 
-        if (!clipsDir.exists) {
-            clipsDir.create(); // 👈 parent first
-        }
-        const localDirectory = new Directory(Paths.cache, `clips/${Date.now()}`);
-
-        if (!localDirectory.exists) {
-            localDirectory.create();
-        }
-
-        const result = await File.downloadFileAsync(url, localDirectory, { idempotent: true });
-        return result.uri
-    };
+        fetch(`https://tapework-6sddqqy7.uc.gateway.dev/new-subscription?artistId=${artistId}`, {
+            method: "POST",
+            headers: {
+                "Authorization": `Bearer ${idToken}`,
+                "Content-Type": "application/json"
+            },
+        }).then(() => {
+            setIsSubscribed(true);
+            setSubscriberCount(prev => (prev ?? 0) + 1);
+        })
+            .catch((error) => console.log(error));
+    }
 
     useEffect(() => {
 
     }, []);
 
+    // Opened for a specific artist (from search, or a song's artist name):
+    // show that artist, even if the page is reused with new params
     useEffect(() => {
-        if (randomClipResponse) {
-            console.log(randomClipResponse.compositeData);
-            setClipId(randomClipResponse.compositeData.id)
+        if (routeArtistId && routeArtistId !== artistId) {
+            setArtistId(routeArtistId);
         }
-    }, [randomClipResponse]);
+    }, [routeArtistId]);
 
+    // Opened from a song in search: select it and start playing it
     useEffect(() => {
-        if (clipResponse) {
-            const updateClips = async () => {
-                const clipsWithUrisDownloaded = await Promise.all(clipResponse.clipData.map(async clip =>
-                    ({ ...clip, artUri: getImageUrl(clip.artistId), enabled: true, streamUri: await download(clip.streamUrl) })));
-
-                setClips(clipsWithUrisDownloaded);
-                setArtistId(clipResponse.compositeData.artistId);
-            };
-
-            updateClips();
+        if (typeof routeSongId === 'string' && routeSongId) {
+            setPlayOnLoad(true);
+            setClipId(routeSongId);
         }
+    }, [routeSongId]);
 
-    }, [clipResponse]);
+    // Without an artist in the route (opened from the player's title), the
+    // page shows the playing song's artist
+    useEffect(() => {
+        const playingArtist = nowPlaying.compositeData?.artistId;
+        if (!routeArtistId && !isLiked && playingArtist) {
+            setArtistId(playingArtist);
+        }
+    }, [nowPlaying.compositeData?.artistId]);
+
+    // Nothing playing yet anywhere: start on this list's first song (paused)
+    useEffect(() => {
+        if (!clipId && !requestedId && songs.length > 0) {
+            setClipId(songs[0].compositeId);
+        }
+    }, [songs, clipId]);
+
+    // Get the songs either side of the playing one ready (their data, audio
+    // and art), so Next, Previous and tapping a nearby row start at once
+    const queryClient = useQueryClient();
+    useEffect(() => {
+        if (songs.length < 2) return;
+        const index = currentSongIndex();
+        const at = (i: number) => songs[(i + songs.length) % songs.length]?.compositeId;
+        const neighbors = index < 0
+            ? [at(0)]
+            : [at(index + 1), at(index - 1)];
+        let cancelled = false;
+        (async () => {
+            for (const id of [...new Set(neighbors)]) {
+                if (cancelled || !id || id === clipId) continue;
+                try {
+                    const song = await queryClient.fetchQuery({
+                        queryKey: ['clip', user.uid, id],
+                        queryFn: () => getClip(user, id),
+                        staleTime: 15 * 60 * 1000,
+                    });
+                    if (!cancelled) await preloadSong(song);
+                } catch {
+                    // Not preloaded; it loads normally when picked
+                }
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [clipId, songs.length]);
+
+    // A picked song arrived: show it here and in every other player. Art
+    // shows right away; audio follows from the shared download cache.
+    useEffect(() => {
+        if (!clipResponse?.clipData || clipResponse.compositeData?.id !== requestedId) return;
+        if (handledNonce.current === requestNonce) return;
+        handledNonce.current = requestNonce;
+        nowPlaying.showSong(clipResponse);
+    }, [clipResponse, requestNonce]);
 
     useEffect(() => {
         if (userResponse) {
@@ -103,31 +225,63 @@ export default function Artist() {
         }
     }, [userResponse])
 
-    const headerLeft = (<TouchableOpacity onPress={() => {
-        router.navigate('/pages/player');
-    }}>
-        <Ionicons name="caret-back-outline" size={25} color={textColor} />
+    // Tabs have no back button; a pushed artist page goes back where it came
+    // from. The You tab has settings there instead (full screen, no tab bar).
+    const isYouTab = props.inTab && !isLiked;
+    const headerLeft = isYouTab ? (
+        <TouchableOpacity onPress={() => router.navigate('/pages/profile')} hitSlop={10} accessibilityLabel="Settings">
+            <MaterialSymbol name="settings" size={SYMBOL_SIZE.settings} color={textColor} />
+        </TouchableOpacity>
+    ) : props.inTab ? null : (<TouchableOpacity onPress={() => {
+        router.canGoBack() ? router.back() : router.navigate('/feed');
+    }} hitSlop={10}>
+        <MaterialSymbol name="arrow_back_ios_new" size={SYMBOL_SIZE.back} color={textColor} />
     </TouchableOpacity>);
 
+    // This page's artist, which can differ from the playing song's artist
+    // (the song plays on from another tab)
+    const pageArtistName =
+        songs[0]?.compositeData?.artistName ||
+        (nowPlaying.compositeData?.artistId === artistId ? nowPlaying.compositeData?.artistName : '') ||
+        (artistId === user.uid ? userResponse?.userData?.name : '') ||
+        '';
+
+    // Like heart in the controls, for the song loaded on this page
+    const currentSongData = songs.find((song: any) => song.compositeId === clipId)?.compositeData;
+    const { liked, toggleLike } = useLike(user, clipId || undefined, currentSongData);
+
     const headerCenter =
-        (<TouchableOpacity onPress={() => setSelectedFeed('discover')} style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <BoldText style={{ ...styles.optionName, fontSize: 16, color: textColor }}>{clips[0].artistName}</BoldText>
-        </TouchableOpacity>)
+        (<View style={{ alignItems: 'center' }}>
+            <View>
+                <BoldText style={styles.headerTitle} numberOfLines={1}>
+                    {isLiked ? 'Liked' : pageArtistName}
+                </BoldText>
+            </View>
+            {!isLiked && subscriberCount !== null && (
+                <Text style={styles.headerSubtitle}>
+                    {subscriberCount} follower{subscriberCount !== 1 ? 's' : ''}
+                </Text>
+            )}
+        </View>)
 
-    const headerRight =
-        <TouchableOpacity onPress={() => setMenuOpen(true)} >
-            <Ionicons name="add" size={25} color={textColor} style={{ padding: 6, borderRadius: 6 }} />
+    // Someone else's page: follow. Your own page: + to start a new recording.
+    const headerRight = isLiked ? null : user.uid !== artistId ? (
+        <TouchableOpacity onPress={() => subscribe()} hitSlop={10}>
+            {isSubscribed
+                ? <BoldText style={{ fontSize: 13, color: 'rgba(255,255,255,0.7)' }}>Following ✓</BoldText>
+                : <MaterialSymbol name="person_add" size={SYMBOL_SIZE.personAdd} color={textColor} />
+            }
         </TouchableOpacity>
+    ) : (
+        <TouchableOpacity
+            onPress={() => router.navigate({ pathname: tabPath('recorder'), params: { newRecording: '1' } })}
+            hitSlop={10}
+        >
+            <MaterialSymbol name="add_circle" size={SYMBOL_SIZE.circle} color={textColor} />
+        </TouchableOpacity>
+    );
 
-    const mockSongs = ['song 1', 'song 2', 'song 3', 'song 4', 'song 5'];
-
-    const updateClip = (index: number, updatedClip: ClipDetails) => {
-        setClips((prevClips) => {
-            const newClips = [...prevClips];
-            newClips[index] = updatedClip;
-            return newClips;
-        });
-    };
+    const updateClip = nowPlaying.updateClip;
 
     return (
         <View style={styles.container}>
@@ -136,6 +290,8 @@ export default function Artist() {
                 rightContent={headerRight}
                 centerContent={headerCenter}
                 backgroundImageSource={clips[0].artUri}
+                // Only as tall as its buttons, so the song list starts right below
+                style={{ flex: 0 }}
             />
             {/* <TapeFeed
                 clipDetailsList={clips}
@@ -149,26 +305,97 @@ export default function Artist() {
                 }}
             /> */}
             {/** need api to get all composites for an artist? */}
-            <ScrollView style={styles.scrollContainer}>
-                {artistClipsResponse ? artistClipsResponse.data.map((artistClip, index) => (
-                    <TouchableOpacity key={index} onPress={() => {
-                        console.log(artistClip);
-                        setClipId(artistClip.compositeId)
-                    }}>
-                        <BoldText style={styles.clipText}>{artistClip.compositeData.title}</BoldText>
-                    </TouchableOpacity>
-                )) : <></>}
+            {/* Same gap below the list as between the album art and the progress bar */}
+            <View
+                style={[styles.scrollContainer, { marginBottom: ART_TO_PROGRESS_GAP }]}
+            >
+            <BottomFade>
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.listContent}>
+                <Text style={styles.sectionLabel}>
+                    {isLiked ? 'LIKED' : 'TAPES'}{songs.length > 0 ? `  ·  ${songs.length}` : ''}
+                </Text>
+
+                {!listResponse && (
+                    <ActivityIndicator color="rgba(255,255,255,0.5)" style={{ marginTop: 24 }} />
+                )}
+
+                {listResponse && songs.length === 0 && (
+                    <Text style={styles.emptyText}>
+                        {isLiked ? 'Tap the heart on a song to save it here' : 'No tapes yet'}
+                    </Text>
+                )}
+
+                {songs.map((song: any, index: number) => {
+                    const data = song.compositeData || {};
+                    const isCurrent = song.compositeId === clipId;
+                    const layers = data.clipIds?.length || 1;
+                    const details = [
+                        // Liked songs come from different artists
+                        isLiked ? data.artistName : null,
+                        `${layers} ${layers === 1 ? 'layer' : 'layers'}`,
+                        data.duration ? formatDuration(data.duration) : null,
+                        data.uploadedAt ? formatAge(data.uploadedAt) : null,
+                    ].filter(Boolean).join('  ·  ');
+
+                    return (
+                        <Pressable
+                            key={song.compositeId || index}
+                            onPress={async () => {
+                                if (isCurrent) {
+                                    // Tapping the loaded song toggles it, like its icon shows
+                                    if (globalPlayer.isPlaying) {
+                                        await globalPlayer.pause();
+                                    } else if (globalPlayer.currentTime > 0) {
+                                        await globalPlayer.resume();
+                                    } else {
+                                        await globalPlayer.play();
+                                    }
+                                    return;
+                                }
+                                // Another song: load it and start playing once it's ready
+                                setPlayOnLoad(true);
+                                setClipId(song.compositeId);
+                            }}
+                            style={({ pressed }) => [
+                                styles.songRow,
+                                isCurrent && styles.songRowCurrent,
+                                pressed && styles.songRowPressed,
+                            ]}
+                        >
+                            <View style={styles.songText}>
+                                <BoldText
+                                    style={[styles.songTitle, isCurrent && styles.songTitleCurrent]}
+                                    numberOfLines={1}
+                                >
+                                    {data.title || 'Untitled'}
+                                </BoldText>
+                                <Text style={styles.songDetails} numberOfLines={1}>{details}</Text>
+                            </View>
+                            <Ionicons
+                                name={isCurrent && globalPlayer.isPlaying ? 'pause' : 'play'}
+                                size={20}
+                                color={isCurrent ? '#FF2400' : 'rgba(255,255,255,0.45)'}
+                            />
+                        </Pressable>
+                    );
+                })}
             </ScrollView>
+            </BottomFade>
+            </View>
             <PlayerControls2
-                onAdd={() => { }}
+                continuePlayingOnSongChange
+                playOnLoad={playOnLoad}
+                onLoaded={() => setPlayOnLoad(false)}
+                onAdd={toggleLike}
+                liked={liked}
                 onPlayChange={(state: boolean) => setPlaying(state)}
                 isPlaying={false}
-                onNext={() => { }}
-                onPrev={() => { }}
+                onNext={playNextSong}
+                onPrev={playPreviousSong}
+                // Record over the song selected on this page
                 onRecord={() => router.navigate({
-                    pathname: `/pages/recorder`, params: { clipIds: clips.map((clip) => clip.id) }
+                    pathname: tabPath('recorder'), params: { newRecording: '0', compositeId: clipId }
                 })}
-                style={{ marginBottom: 50 }}
                 isRecording={false}
                 heights={[]}
                 currentTime={player.currentTime}
@@ -180,30 +407,147 @@ export default function Artist() {
 
 }
 
+// Height of the soft fade at the bottom edge of the song list
+const LIST_FADE_HEIGHT = 48;
+
+// The fade needs the masked view's native code, which only builds made after
+// it was added include. Older builds show the list without the fade instead
+// of crashing.
+const hasMaskedView = (() => {
+    try {
+        return UIManager.hasViewManagerConfig('RNCMaskedView');
+    } catch {
+        return false;
+    }
+})();
+const MaskedView = hasMaskedView
+    ? require('@react-native-masked-view/masked-view').default
+    : null;
+
+/**
+ * Fades its content out smoothly over the bottom LIST_FADE_HEIGHT points,
+ * pixel by pixel, so rows dissolve into the background at the edge instead
+ * of being cut off by a hard line.
+ */
+function BottomFade({ children }: { children: React.ReactNode }) {
+    const [height, setHeight] = useState(0);
+    if (!MaskedView) return <View style={{ flex: 1 }}>{children}</View>;
+
+    // Where the fade starts, as a fraction of the list's height
+    const fadeStart = height > 0 ? Math.max(0, 1 - LIST_FADE_HEIGHT / height) : 1;
+
+    return (
+        <MaskedView
+            style={{ flex: 1 }}
+            onLayout={(e: LayoutChangeEvent) => setHeight(e.nativeEvent.layout.height)}
+            // Opaque parts of the mask show the list; transparent parts hide it
+            maskElement={
+                <Svg width="100%" height="100%">
+                    <Defs>
+                        <LinearGradient id="listFade" x1="0" y1="0" x2="0" y2="1">
+                            <Stop offset={fadeStart} stopColor="#000" stopOpacity={1} />
+                            <Stop offset={1} stopColor="#000" stopOpacity={0} />
+                        </LinearGradient>
+                    </Defs>
+                    <Rect x="0" y="0" width="100%" height="100%" fill="url(#listFade)" />
+                </Svg>
+            }
+        >
+            {children}
+        </MaskedView>
+    );
+}
+
 const styles = StyleSheet.create({
     container: {
         flex: 1, // This ensures the View takes up the entire screen
         justifyContent: 'space-between', // Centers content vertically
         alignItems: 'center', // Centers content horizontally
     },
-    optionName: {
-        marginBottom: 20,
-        letterSpacing: 0.5,
-        padding: 6,
-        borderRadius: 6,
+    headerTitle: {
+        fontSize: 17,
+        color: '#fff',
+        letterSpacing: 0.3,
         textAlign: 'center',
-        maxWidth: '90%', // keep it from overflowing horizontally
-        // backgroundColor: 'rgba(20,20,20,1)',
-        // borderRadius: 5,
-        // padding: 5
+    },
+    headerSubtitle: {
+        fontSize: 11,
+        color: 'rgba(255,255,255,0.5)',
+        marginTop: 2,
     },
     scrollContainer: {
-        width: '85%',
-        marginTop: 0
+        width: '100%',
+        flex: 1,
     },
-    clipText: {
-        color: 'white',
-        marginBottom: 15,
-        fontSize: 16
-    }
+    // Rows line up with the 85%-wide player controls below
+    listContent: {
+        paddingHorizontal: '7.5%',
+        paddingTop: 8,
+        paddingBottom: 16,
+    },
+    sectionLabel: {
+        fontSize: 11,
+        fontWeight: '700',
+        color: 'rgba(255,255,255,0.35)',
+        letterSpacing: 0.8,
+        marginBottom: 6,
+    },
+    emptyText: {
+        color: 'rgba(255,255,255,0.45)',
+        fontSize: 14,
+        marginTop: 16,
+    },
+    songRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        paddingVertical: 12,
+        paddingHorizontal: 12,
+        // The row's highlight reaches 12pt past the art's edges, so the
+        // titles and play icons line up with the art itself
+        marginHorizontal: -12,
+        marginBottom: 4,
+        borderRadius: 10,
+    },
+    songRowCurrent: {
+        backgroundColor: 'rgba(255,255,255,0.07)',
+    },
+    songRowPressed: {
+        backgroundColor: 'rgba(255,255,255,0.12)',
+    },
+    songText: {
+        flex: 1,
+        justifyContent: 'center',
+    },
+    songTitle: {
+        fontSize: 15,
+        color: '#fff',
+    },
+    songTitleCurrent: {
+        color: '#FF2400',
+    },
+    songDetails: {
+        fontSize: 12,
+        color: 'rgba(255,255,255,0.45)',
+        marginTop: 3,
+    },
 });
+
+// 52.3 -> "0:52"
+const formatDuration = (seconds: number) => {
+    const total = Math.round(seconds);
+    return `${Math.floor(total / 60)}:${(total % 60).toString().padStart(2, '0')}`;
+};
+
+// ISO date -> "just now", "5m ago", "3h ago", "2d ago", "4w ago", or "Mar 2025"
+const formatAge = (iso: string) => {
+    const then = new Date(iso);
+    const seconds = (Date.now() - then.getTime()) / 1000;
+    if (isNaN(seconds)) return null;
+    if (seconds < 60) return 'just now';
+    if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+    if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
+    if (seconds < 86400 * 7) return `${Math.floor(seconds / 86400)}d ago`;
+    if (seconds < 86400 * 30) return `${Math.floor(seconds / (86400 * 7))}w ago`;
+    return then.toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+};

@@ -1,13 +1,18 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import Color from 'color';
-import { useRouter } from 'expo-router';
-import { useEffect, useMemo } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useIsFocused } from '@react-navigation/native';
+import { useTabPath } from './tabBar';
+import { useCallback, useEffect, useMemo } from 'react';
+import { getLoadedSongKey, setLoadedSongKey } from '../api/mediaCache';
 import { StyleProp, StyleSheet, TextInput, TouchableOpacity, View, ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGlobalAudioPlayer } from './AudioPlayerContext';
 import { ClipDetails } from './mixtape/mixtape';
 import MixtapeArt from './mixtape/mixtapeArt';
-import PlaybackProgressBar from './playbackProgressBar';
+import PlaybackProgressBar, { TRACK_INSET } from './playbackProgressBar';
 import { BoldText, Text } from './text';
+import TransportControls from './transportControls';
+import { useControlsBottomPadding } from './tabBar';
 
 type Player = {
     currentTime: number;
@@ -26,7 +31,8 @@ type Props = {
     onRecord: Function;
     onNext: Function;
     onPrev: Function;
-    onAdd: Function;
+    onAdd: Function; // like / unlike the current song
+    liked?: boolean; // whether the current song is liked (fills the heart)
     isPlaying: boolean;
     isRecording: boolean;
     heights: Array<number>;
@@ -36,21 +42,24 @@ type Props = {
     clips: ClipDetails[];
     updateClip: Function;
     editOptions?: EditOptions;
+    // When the song changes while playing, start the new one automatically
+    continuePlayingOnSongChange?: boolean;
+    // Start playing the next song that loads, even if nothing was playing
+    playOnLoad?: boolean;
+    // Called after a song with audio finishes loading
+    onLoaded?: () => void;
 };
 
-const recorderColor = '#FF2400' //#FC3158;
-
-//FC3D39
 export default function PlayerControls2(props: Props) {
-    // const [clipLocalUris, setClipLocalUris] = useState<string[]>([]);
-
-    const buttonColor = 'rgb(255,255,255,.75)';
     const textColor = 'rgb(255,255,255)';
     const player = useGlobalAudioPlayer();
     const router = useRouter();
-
-    console.log('current time: ', player.currentTime);
-    console.log('duration: ', player.duration);
+    const isFocused = useIsFocused();
+    // Opens pages inside the current tab, keeping the tab bar
+    const tabPath = useTabPath();
+    const insets = useSafeAreaInsets();
+    // Above the tab bar inside the tabs, above the home indicator elsewhere
+    const bottomPadding = useControlsBottomPadding();
 
     const play = async () => {
         console.log('playing: ', player.currentTime);
@@ -69,19 +78,58 @@ export default function PlayerControls2(props: Props) {
         [props.clips]
     );
 
-    // Effect 1: Load audio when streamUri changes
-    useEffect(() => {
-        const loadAudioFiles = async () => {
-            console.log('loading audio files', props.clips.filter(clip => clip.streamUri));
-            await player.loadAudio(
-                props.clips.filter(clip => clip.streamUri).map(clip => new URL(clip.streamUri).pathname),
-                props.clips.filter(clip => clip.streamUri).map(clip => clip.enabled)
-            );
-            console.log('duration: ', player.duration);
-        };
+    // Loads this screen's song into the shared player. `allowAutoplay`: play
+    // it if it was tapped, or if a song was already playing.
+    const loadSong = async (allowAutoplay: boolean) => {
+        // Read before loading: loading always pauses
+        const wasPlaying = player.isPlaying;
+        const playOnLoad = props.playOnLoad;
+        const clipsWithAudio = props.clips.filter(clip => clip.streamUri);
+        // A new song shows its art before its audio has downloaded. While
+        // any track is still downloading (it has a server URL but no local
+        // file yet), keep the current song instead of loading an empty one.
+        const stillDownloading = props.clips.some(clip => !clip.streamUri && (clip as any).streamUrl);
+        if (stillDownloading) return;
 
-        loadAudioFiles();
+        // Mark first (before awaiting) so the focus check below sees it
+        setLoadedSongKey(streamUris);
+        await player.loadAudio(
+            clipsWithAudio.map(clip => new URL(clip.streamUri).pathname),
+            clipsWithAudio.map(clip => clip.enabled)
+        );
+        const shouldPlay = playOnLoad || (props.continuePlayingOnSongChange && wasPlaying);
+        if (allowAutoplay && shouldPlay && clipsWithAudio.length > 0) {
+            await player.play();
+        }
+        if (clipsWithAudio.length > 0) {
+            props.onLoaded?.();
+        }
+    };
+
+    // Effect 1: Load audio when this screen's song changes. Skip if the
+    // shared player already holds exactly this song (e.g. opening the artist
+    // page of the song that's playing), so it keeps playing without a restart.
+    useEffect(() => {
+        // Only the screen in view loads audio. Every tab shows the same song
+        // (NowPlayingContext), so the ones in the background just display it.
+        if (!isFocused) return;
+        if (getLoadedSongKey() === streamUris) {
+            props.onLoaded?.();
+            return;
+        }
+        loadSong(true);
     }, [streamUris]);
+
+    // Coming back to this screen (e.g. from the recorder): the shared player
+    // may hold another screen's song, so put this screen's song back. Paused;
+    // nothing auto-plays on return.
+    useFocusEffect(
+        useCallback(() => {
+            if (getLoadedSongKey() !== streamUris) {
+                loadSong(false);
+            }
+        }, [streamUris])
+    );
 
     useEffect(() => {
         props.isRecording ? player.setLoop(true) : player.setLoop(false);
@@ -93,6 +141,8 @@ export default function PlayerControls2(props: Props) {
 
     // Effect 2: Toggle tracks when enabled state changes
     useEffect(() => {
+        // Mutes apply to the loaded song, so only from the screen in view
+        if (!isFocused) return;
         const toggleClips = async () => {
             console.log('toggling clips');
             for (let index = 0; index < props.clips.length; index++) {
@@ -106,7 +156,7 @@ export default function PlayerControls2(props: Props) {
     }, [enabledStates]);
 
     return (
-        <View style={[styles.container, props.style]}>
+        <View style={[styles.container, { paddingBottom: bottomPadding }, props.style]}>
             <View style={styles.songContainer}>
                 <MixtapeArt
                     widthPercentage={.25}
@@ -120,7 +170,7 @@ export default function PlayerControls2(props: Props) {
                 />
                 <View style={styles.songTextWrapper}>
                     <TouchableOpacity onPress={() => router.navigate({
-                        pathname: `/pages/artist`
+                        pathname: tabPath('artist')
                     })}>
                         {props.editOptions ?
                             (<TextInput style={{ ...styles.songName, color: textColor }} onChangeText={text => props.editOptions.onNameChange(text)} value={props.editOptions.name} ></TextInput>) :
@@ -134,52 +184,36 @@ export default function PlayerControls2(props: Props) {
                 duration={player.duration}
                 onSeek={(val) => player.seekTo(player.duration * val)}
                 isRecording={props.isRecording}
-                style={{ width: '85%', marginBottom: 30,  marginLeft: '7.5%',  }} /> : <></>}
-            <View style={styles.controlContainer}>
-                <View style={styles.controls}>
-                    <TouchableOpacity onPress={() => props.onRecord()}>
-                        <View style={styles.recorderButton}>
-                            {props.isRecording ? <Ionicons name="stop-circle-outline" size={35} color={recorderColor} /> : <Ionicons name="ellipse" size={35} color={recorderColor} />}
-                        </View>
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => props.onPrev()}>
-                        <Ionicons name="play-skip-back" size={30} color={buttonColor} />
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={async () => {
-                        player.isPlaying ? await player.pause() : await play()
-                        props.onPlayChange(!player.isPlaying);
-                    }}>
-                        {player.isPlaying ? (<Ionicons name="pause-circle" size={75} color={textColor} />) :
-                            (<Ionicons name="play-circle" size={75} color={textColor} />)}
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => props.onNext()}>
-                        <Ionicons name="play-skip-forward" size={30} color={buttonColor} />
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => props.onAdd()}>
-                        <Ionicons name="add" size={35} color={buttonColor} />
-                    </TouchableOpacity>
-                </View>
-            </View>
+                // Same gap above the play/skip row as on the feed (2pt; was
+                // 16pt, which sat the bar 14pt higher). The 14pt moved above
+                // the bar, so the art and title above don't move.
+                style={{ width: '85%', marginTop: 0, marginBottom: 2, marginLeft: '7.5%' }} /> : <></>}
+            <TransportControls
+                isPlaying={player.isPlaying}
+                isRecording={props.isRecording}
+                onRecord={() => props.onRecord()}
+                onPrev={() => props.onPrev()}
+                onPlayPause={async () => {
+                    player.isPlaying ? await player.pause() : await play();
+                    props.onPlayChange(!player.isPlaying);
+                }}
+                onNext={() => props.onNext()}
+                onAdd={() => props.onAdd()}
+                liked={props.liked}
+            />
         </View>
     );
 
 }
 
+// Space between the album art and the progress bar's touch area
+const ART_MARGIN_BOTTOM = 10;
+/** Visible gap from the bottom of the album art to the progress bar's track */
+export const ART_TO_PROGRESS_GAP = ART_MARGIN_BOTTOM + TRACK_INSET;
+
 const styles = StyleSheet.create({
     container: {
         width: '100%',
-    },
-    controlContainer: {
-        width: '100%',
-        alignItems: 'center',
-    },
-    controls: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        width: '85%',
-        alignItems: 'center',
-        zIndex: 50,
-        marginBottom: 0
     },
     songContainer: {
         flexDirection: 'row',
@@ -189,19 +223,15 @@ const styles = StyleSheet.create({
         // marginLeft: '5%',
         width: '85%',
         marginLeft: '7.5%',
-        marginBottom: '10%'
+        // Same gap above the progress bar as the feed has under its title
+        // (playerControls.tsx `progress` marginTop: 10)
+        marginBottom: ART_MARGIN_BOTTOM,
     },
     songTextWrapper: {
         marginLeft: '5%',
         alignItems: 'flex-start',
     },
-    recorderButton: {
-        width: 42,
-        height: 42,
-        position: 'relative',
-        alignItems: 'center',
-        justifyContent: 'center'
-    },
+
     songName: {
         fontSize: 24,
         fontWeight: '500',

@@ -78,10 +78,45 @@ export const addAlpha = (color: string, alpha: number): string => {
     return color;
 };
 
+// One icon scale for the whole app, so header and control icons match
+export const iconSize = {
+    header: 24,   // header buttons (back, menu, profile, search, follow)
+    control: 28,  // secondary transport controls (skip, add)
+    record: 42,   // record button, between the controls and play
+    play: 72,     // primary play / pause
+};
+
 export const primaryColor = "rgb(10,10,10)";
 //colors rgb(249,220,92), rgb(97, 110, 228), #f3722c, #43aa8b,rgb(238, 233, 206), #e5501e, '#446a6e', #413035, rgb(50, 50, 50)
 export const textColor = getLuminance(primaryColor) > 150 ? 'black' : 'white';
 
+// A profile photo keeps the same URL when it changes, and the image cache
+// (expo-image, memory + disk) keeps a URL's file forever. So every photo URL
+// carries a version:
+// - your own photo: when it last changed (the user doc's imageUpdatedAt, or
+//   right after you upload), so a new photo shows at once;
+// - other artists: today's date, so a changed photo shows by the next day
+//   while the cache still makes repeat loads instant.
+const imageVersions: Record<string, number> = {};
+
+export const bumpImageVersion = (uid: string) => {
+    imageVersions[uid] = Date.now();
+}
+
+/** Use a known "last changed" time for a user's photo */
+export const setImageVersion = (uid: string, updatedAt: number | undefined) => {
+    if (updatedAt && updatedAt > (imageVersions[uid] ?? 0)) {
+        imageVersions[uid] = updatedAt;
+    }
+}
+
+const today = () => {
+    const d = new Date();
+    return `${d.getFullYear()}${d.getMonth() + 1}${d.getDate()}`;
+}
+
 export const getImageUrl = (uid: string) => {
-    return `https://storage.googleapis.com/tapework-uploads/images/${uid}/${uid}.jpg`
+    const url = `https://storage.googleapis.com/tapework-uploads/images/${uid}/${uid}.jpg`;
+    const version = imageVersions[uid] ?? `d${today()}`;
+    return `${url}?v=${version}`;
 }
