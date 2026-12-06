@@ -2,7 +2,25 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { User } from "firebase/auth";
 import { setImageVersion } from "../constants";
 
-const staleTime = 15 * 60 * 1000; // 15 minutes
+// Cached data shows instantly; after 30 seconds it's refreshed in the
+// background the next time a screen shows it, the app comes back to the
+// front, or a tab is opened. (It was 15 minutes, with no refresh on return,
+// so changes on the server took up to 15 minutes to show.)
+const staleTime = 30 * 1000;
+
+/** An API error with its HTTP status, so callers can tell "gone" (404) from a network problem */
+export class ApiError extends Error {
+    constructor(public status: number, message: string) {
+        super(message);
+    }
+}
+
+// A failed request throws instead of returning its error body: otherwise the
+// error was cached as if it were the data and shown until the cache expired
+const readJson = async (response: Response, what: string) => {
+    if (!response.ok) throw new ApiError(response.status, `${what} failed (${response.status})`);
+    return response.json();
+};
 
 /**
  * The next song in the feed. `peek`: just look at what Next would give,
@@ -26,7 +44,11 @@ export function useRandomClip(user: User, enabled = true) {
         queryKey: ['randomClip', user.uid],
         queryFn: () => getRandomClipUrl(user),
         enabled: !!user && enabled,
-        staleTime: staleTime,
+        // Never refreshed on its own: each fetch moves the feed forward, so a
+        // background refresh would skip the song on screen
+        staleTime: Infinity,
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
     });
 }
 
@@ -55,14 +77,14 @@ export const getPrevClip = async (user: User) => {
 export const getClip = async (user: User, clipId: string) => {
     const idToken = await user.getIdToken();
 
-    const response = await fetch(`https://tapework-6sddqqy7.uc.gateway.dev/get-clip-url?clipId=${clipId}`, {
+    const response = await fetch(`https://tapework-6sddqqy7.uc.gateway.dev/get-clip-url?clipId=${encodeURIComponent(clipId)}`, {
         method: "GET",
         headers: {
             "Authorization": `Bearer ${idToken}`,
         },
     });
 
-    return response.json()
+    return readJson(response, 'getClip');
 }
 
 export function useClip(user: User, clipId: string, enabled = true) {
@@ -87,7 +109,7 @@ const getUserInfo = async (user: User | null) => {
             "Authorization": `Bearer ${idToken}`,
         },
     });
-    const data = await response.json();
+    const data = await readJson(response, 'getUserInfo');
     // Your photo's URL gets its "last changed" time, so a new photo shows
     // everywhere instead of a cached old one
     if (user) setImageVersion(user.uid, data?.userData?.imageUpdatedAt);
@@ -138,13 +160,17 @@ export const getArtistClips = async (user: User | null, artistId: string) => {
 
     const idToken = await user?.getIdToken();
 
-    const response = await fetch(`https://tapework-6sddqqy7.uc.gateway.dev/get-artist-clips?artistId=${artistId}`, {
+    const response = await fetch(`https://tapework-6sddqqy7.uc.gateway.dev/get-artist-clips?artistId=${encodeURIComponent(artistId)}`, {
         method: "GET",
         headers: {
             "Authorization": `Bearer ${idToken}`,
         },
     });
-    return response.json();
+    const data = await readJson(response, 'getArtistClips');
+    // The artist's photo URL gets its "last changed" time, so a new photo
+    // shows on their page instead of a cached old one
+    setImageVersion(artistId, data?.artistImageUpdatedAt);
+    return data;
 }
 
 export function useArtistClips(user: User | null, artistId: string, enabled = true) {
@@ -170,7 +196,7 @@ const searchArtists = async (user: User | null, searchTerm: string) => {
             "Authorization": `Bearer ${idToken}`,
         },
     });
-    return response.json();
+    return readJson(response, 'searchArtists');
 }
 
 export function useSearchArtists(user: User | null, searchTerm: string, enabled = true) {

@@ -3,10 +3,12 @@ import '@/services/firebase';
 import { Quicksand_400Regular, Quicksand_600SemiBold, useFonts } from '@expo-google-fonts/dev';
 import { DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import {
+  focusManager,
   QueryClient,
   QueryClientProvider
 } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
+import { AppState, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
 
@@ -23,11 +25,21 @@ import { primaryColor } from './constants';
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      // Cached data is shown instantly; refresh it quietly after 15 minutes
-      staleTime: 15 * 60 * 1000,
+      // Cached data is shown instantly and refreshed quietly once it's 30
+      // seconds old (see tapeworkFunctions.ts)
+      staleTime: 30 * 1000,
       gcTime: 60 * 60 * 1000,
     },
   },
+});
+
+// Coming back to the app refreshes what's on screen. React Query does this
+// for browser tabs by itself; in React Native it has to be told when the
+// app is in front.
+focusManager.setEventListener((setFocused) => {
+  if (Platform.OS === 'web') return;
+  const subscription = AppState.addEventListener('change', (state) => setFocused(state === 'active'));
+  return () => subscription.remove();
 });
 
 export default function RootLayout() {

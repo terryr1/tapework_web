@@ -1,7 +1,9 @@
 import { useAuthUser } from '@/services/firebase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { User } from 'firebase/auth';
 import { loadSongInTwoSteps } from '../api/mediaCache';
+import { ApiError, getClip } from '../api/tapeworkFunctions';
 import { getImageUrl } from '../constants';
 import { ClipDetails } from './mixtape/mixtape';
 
@@ -96,6 +98,27 @@ export function NowPlayingProvider({ children }: { children: React.ReactNode }) 
         lastUid.current = uid;
     }, [authUser, uid]);
 
+    // The song restored from the phone, checked against the server: deleted
+    // means move on to a new song; otherwise take the latest title and names.
+    // The audio and art stay as they are (same files), so nothing reloads.
+    const refreshSaved = useCallback(async (user: User, id: string, token: number, clear: () => void) => {
+        let fresh: any;
+        try {
+            fresh = await getClip(user, id);
+        } catch (error) {
+            // Gone from the server. (Offline or a server error: keep it.)
+            if (error instanceof ApiError && error.status === 404) clear();
+            return;
+        }
+        if (token !== songToken.current || !fresh?.compositeData) return;
+        setCompositeData(fresh.compositeData);
+        setClips((prev) => prev.map((clip) => {
+            const latest = fresh.clipData?.find((c: any) => c.id === clip.id);
+            return latest ? { ...clip, title: latest.title, artistName: latest.artistName } : clip;
+        }));
+        AsyncStorage.setItem(SAVED_SONG_KEY, JSON.stringify({ uid: user.uid, response: fresh })).catch(() => { });
+    }, []);
+
     // Put last time's song back once we know who's signed in
     useEffect(() => {
         if (authUser === 'loading' || restoreDone) return;
@@ -111,11 +134,18 @@ export function NowPlayingProvider({ children }: { children: React.ReactNode }) 
                 if (savedUid !== uid) return;
                 // If its audio can't be loaded any more (not cached and its
                 // download link expired), fall back to a fresh song
-                display(response, () => {
+                const token = songToken.current + 1;
+                const clear = () => {
+                    if (token !== songToken.current) return; // another song since
                     setCompositeId('');
                     setCompositeData(undefined);
                     setClips([EMPTY_CLIP]);
-                });
+                };
+                if (!display(response, clear)) return;
+                // It was saved on the phone, maybe long ago: check it with the
+                // server, which has the latest title and names
+                // (Signed in here: the effect returns early while loading or signed out)
+                refreshSaved(authUser as User, response.compositeData.id, token, clear);
             })
             .catch(() => { })
             .finally(() => {

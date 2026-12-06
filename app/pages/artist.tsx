@@ -1,8 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTabPath } from '../components/tabBar';
 import { getAuth } from "firebase/auth";
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, LayoutChangeEvent, Pressable, ScrollView, StyleSheet, TouchableOpacity, UIManager, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useQueryClient } from '@tanstack/react-query';
@@ -219,6 +219,22 @@ export default function Artist(props: ArtistProps) {
     // Get the songs either side of the playing one ready (their data, audio
     // and art), so Next, Previous and tapping a nearby row start at once
     const queryClient = useQueryClient();
+
+    // Opening this tab or page again: refresh its list, follow state and
+    // profile if they're more than 30 seconds old, so changes on the server
+    // (new or deleted tapes, likes, follows, renames) show up. The cached
+    // list stays on screen meanwhile.
+    useFocusEffect(
+        useCallback(() => {
+            const keys = isLiked
+                ? [['likedClips', user.uid]]
+                : [['artistClips', user.uid, artistId], ['likedClips', user.uid]];
+            for (const queryKey of [...keys, ['userInfo', user.uid]]) {
+                queryClient.refetchQueries({ queryKey, type: 'active', stale: true });
+            }
+        }, [isLiked, artistId])
+    );
+
     useEffect(() => {
         if (songs.length < 2) return;
         const index = currentSongIndex();
