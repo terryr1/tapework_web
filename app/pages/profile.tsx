@@ -237,6 +237,10 @@ export default function Profile() {
                 rightContent={headerRight}
                 centerContent={headerCenter}
                 backgroundImageSource={avatarUri}
+                // Only as tall as its buttons. (Stretching to fill the leftover
+                // space made the gap above the photo depend on how long the
+                // list is, so a new section made the gap vanish.)
+                style={{ flex: 0 }}
             />
             <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
 
@@ -302,7 +306,7 @@ export default function Profile() {
                 <View style={styles.section}>
                     <Text style={styles.sectionLabel}>CONTENT</Text>
                     <Pressable
-                        style={styles.settingRow}
+                        style={[styles.settingRow, styles.switchRow]}
                         onPress={() => toggleBlockExplicit(!blockExplicit)}
                         accessibilityRole="switch"
                         accessibilityState={{ checked: blockExplicit }}
@@ -339,6 +343,7 @@ const styles = StyleSheet.create({
     },
     scroll: {
         width: '100%',
+        flex: 1,
     },
     scrollContent: {
         alignItems: 'center',
@@ -351,7 +356,8 @@ const styles = StyleSheet.create({
     },
     avatarWrap: {
         position: 'relative',
-        marginTop: 24,
+        // A fixed gap below the header, whatever the list's length
+        marginTop: 48,
         marginBottom: 16,
     },
     avatar: {
@@ -441,6 +447,13 @@ const styles = StyleSheet.create({
         paddingHorizontal: 12,
         marginBottom: 4,
         borderRadius: 10,
+    },
+    // The switch is 32pt tall: less padding keeps the row the same height as
+    // the others (~48pt), and it sits flush with the right edge of the
+    // section (the same edge as the header's right icon)
+    switchRow: {
+        paddingVertical: 8,
+        paddingRight: 0,
     },
     settingRowPressed: {
         backgroundColor: 'rgba(255,255,255,0.12)',

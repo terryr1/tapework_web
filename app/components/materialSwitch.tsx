@@ -5,7 +5,7 @@ import { MaterialSymbol } from './materialSymbols';
 /**
  * Google's Material 3 switch (m3.material.io/components/switch), drawn in
  * React Native so it looks the same on iPhone and Android:
- * - off: outlined track, small grey thumb
+ * - off: white outlined track, small white thumb
  * - on: filled track in the app red, large white thumb with a check
  * Sizes from the Material 3 spec: 52x32 track, 16pt thumb off, 24pt on.
  */
@@ -67,7 +67,7 @@ export default function MaterialSwitch({ value, onValueChange, disabled, accessi
                         }),
                         borderColor: progress.interpolate({
                             inputRange: [0, 1],
-                            outputRange: ['rgba(255,255,255,0.5)', ACCENT],
+                            outputRange: ['#fff', ACCENT],
                         }),
                     },
                 ]}
@@ -81,10 +81,8 @@ export default function MaterialSwitch({ value, onValueChange, disabled, accessi
                             borderRadius: THUMB_ON / 2,
                             left: thumbLeft,
                             top: thumbTop,
-                            backgroundColor: progress.interpolate({
-                                inputRange: [0, 1],
-                                outputRange: ['rgba(255,255,255,0.5)', '#fff'],
-                            }),
+                            // White in both states (the app's icons are white)
+                            backgroundColor: '#fff',
                         },
                     ]}
                 >
