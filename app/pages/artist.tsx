@@ -14,6 +14,7 @@ import Header from '../components/header';
 import { ClipDetails } from '../components/mixtape/mixtape';
 import PlayerControls2, { ART_TO_PROGRESS_GAP } from '../components/playerControlsView2';
 import { MaterialSymbol, SYMBOL_SIZE } from '../components/materialSymbols';
+import SwipeToDelete from '../components/swipeToDelete';
 import { BoldText, Text } from '../components/text';
 import { getImageUrl, iconSize } from '../constants';
 
@@ -261,7 +262,7 @@ export default function Artist(props: ArtistProps) {
         }
     }, [userResponse])
 
-    // --- Deleting your own tapes (long-press a row on your page) ---
+    // --- Deleting your own tapes (swipe a row left on your page, tap delete) ---
     const isOwnPage = !isLiked && user.uid === artistId;
 
     const deleteTape = async (song: any) => {
@@ -281,7 +282,7 @@ export default function Artist(props: ArtistProps) {
         } catch (error) {
             console.warn(error);
             Alert.alert("Couldn't delete the tape", 'Please try again.');
-            return;
+            return false;
         }
         // Move off the deleted song before it leaves the list
         if (wasCurrent) {
@@ -297,14 +298,7 @@ export default function Artist(props: ArtistProps) {
             old?.data ? { ...old, data: old.data.filter((s: any) => s.compositeId !== compositeId) } : old);
         queryClient.invalidateQueries({ queryKey: key });
         queryClient.invalidateQueries({ queryKey: ['likedClips'] });
-    };
-
-    const confirmDelete = (song: any) => {
-        const title = song.compositeData?.title || 'Untitled';
-        Alert.alert(`Delete "${title}"?`, 'This removes the tape for everyone. It can\'t be undone.', [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Delete', style: 'destructive', onPress: () => deleteTape(song) },
-        ]);
+        return true;
     };
 
     // Tabs have no back button; a pushed artist page goes back where it came
@@ -408,7 +402,7 @@ export default function Artist(props: ArtistProps) {
                 )}
 
                 {isOwnPage && songs.length > 0 && (
-                    <Text style={styles.hintText}>Press and hold a tape to delete it</Text>
+                    <Text style={styles.hintText}>Swipe left on a tape to delete it</Text>
                 )}
 
                 {songs.map((song: any, index: number) => {
@@ -424,8 +418,15 @@ export default function Artist(props: ArtistProps) {
                     ].filter(Boolean).join('  ·  ');
 
                     return (
-                        <Pressable
+                        <SwipeToDelete
                             key={song.compositeId || index}
+                            enabled={isOwnPage}
+                            onDelete={() => deleteTape(song)}
+                            // The row's margins move to the swipe container,
+                            // which clips to its own edges
+                            containerStyle={styles.songRowSwipe}
+                        >
+                        <Pressable
                             onPress={async () => {
                                 if (isCurrent) {
                                     // Tapping the loaded song toggles it, like its icon shows
@@ -442,9 +443,9 @@ export default function Artist(props: ArtistProps) {
                                 setPlayOnLoad(true);
                                 setClipId(song.compositeId);
                             }}
-                            onLongPress={isOwnPage ? () => confirmDelete(song) : undefined}
                             style={({ pressed }) => [
                                 styles.songRow,
+                                isOwnPage && styles.songRowInSwipe,
                                 isCurrent && styles.songRowCurrent,
                                 pressed && styles.songRowPressed,
                             ]}
@@ -464,6 +465,7 @@ export default function Artist(props: ArtistProps) {
                                 color={isCurrent ? '#FF2400' : 'rgba(255,255,255,0.45)'}
                             />
                         </Pressable>
+                        </SwipeToDelete>
                     );
                 })}
             </ScrollView>
@@ -600,6 +602,14 @@ const styles = StyleSheet.create({
         marginHorizontal: -12,
         marginBottom: 4,
         borderRadius: 10,
+    },
+    songRowSwipe: {
+        marginHorizontal: -12,
+        marginBottom: 4,
+    },
+    songRowInSwipe: {
+        marginHorizontal: 0,
+        marginBottom: 0,
     },
     songRowCurrent: {
         backgroundColor: 'rgba(255,255,255,0.07)',

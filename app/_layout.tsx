@@ -7,6 +7,7 @@ import {
   QueryClientProvider
 } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -57,6 +58,8 @@ export default function RootLayout() {
 
 
   return (
+    // Needed for swipe gestures (swipe a tape left to delete it)
+    <GestureHandlerRootView style={{ flex: 1 }}>
     <QueryClientProvider client={queryClient}>
       <ThemeProvider value={MyTheme}>
         <ColorProvider>
@@ -82,5 +85,6 @@ export default function RootLayout() {
         </ColorProvider>
       </ThemeProvider>
     </QueryClientProvider>
+    </GestureHandlerRootView>
   );
 }
