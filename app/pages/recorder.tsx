@@ -30,6 +30,7 @@ import RecordCountdownModal from '../components/recordCountdownModal';
 import { Text } from '../components/text';
 import { getImageUrl, iconSize, textColor } from '../constants';
 import { MaterialSymbol, SYMBOL_SIZE } from '../components/materialSymbols';
+import ExplicitBadge from '../components/explicitBadge';
 
 export const FFT_SIZE = 512;
 export const GROUP_QUANTITY = 32;
@@ -253,6 +254,14 @@ export default function Recorder(props: RecorderProps) {
 
   //call api with clip ids to get clip data.
 
+  // Explicit: the creator marks their recording (like Spotify's E). Recording
+  // over an explicit song makes the new one explicit too, so the toggle is
+  // locked on then. (The server works this out as well.)
+  const [markedExplicit, setMarkedExplicit] = useState(false);
+  const backingExplicit = !isNewRecording &&
+    (backingSong?.compositeData?.explicit === true || clipDataList.some((clip: any) => clip.explicit === true));
+  const explicit = markedExplicit || backingExplicit;
+
   const onSave = async () => {
     const file = new File(audioUri);
 
@@ -266,7 +275,7 @@ export default function Recorder(props: RecorderProps) {
           "Content-Type": "application/json"
         },
         // Unnamed recordings save as "New recording", not a bare ".m4a"
-        body: JSON.stringify({ fileName: `${recordingName.trim() || 'New recording'}.m4a`, mediaType: 'clip', clipIds: clipDataList.map(clip => clip.id).join(',') })
+        body: JSON.stringify({ fileName: `${recordingName.trim() || 'New recording'}.m4a`, mediaType: 'clip', clipIds: clipDataList.map(clip => clip.id).join(','), explicit })
       });
       return response;
     }
@@ -285,7 +294,9 @@ export default function Recorder(props: RecorderProps) {
             body: file.readableStream(),
             headers: {
               "content-type": 'application/octet-stream',
-              'x-goog-meta-clip-ids': clipDataList.map(clip => clip.id).join(',')
+              'x-goog-meta-clip-ids': clipDataList.map(clip => clip.id).join(','),
+              // Signed into the upload link, so it must match what was sent above
+              'x-goog-meta-explicit': explicit ? 'true' : 'false',
             },
           });
           setSaveSuccess(true);
@@ -348,7 +359,20 @@ export default function Recorder(props: RecorderProps) {
       <Header
         leftContent={leftContent}
         rightContent={rightContent}
-        centerContent={null}
+        centerContent={
+          <TouchableOpacity
+            onPress={() => setMarkedExplicit((v) => !v)}
+            disabled={backingExplicit}
+            hitSlop={10}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: explicit, disabled: backingExplicit }}
+            accessibilityLabel={backingExplicit ? 'Explicit, because the song you are recording over is explicit' : 'Explicit'}
+            style={[styles.explicitToggle, explicit && styles.explicitToggleOn]}
+          >
+            <ExplicitBadge on={explicit} />
+            <Text style={[styles.explicitLabel, explicit && styles.explicitLabelOn]}>Explicit</Text>
+          </TouchableOpacity>
+        }
         backgroundImageSource={newClipData.artUri}
         // Only as tall as its buttons; the art is centered in the space below
         style={{ flex: 0 }}
@@ -415,6 +439,27 @@ const styles = StyleSheet.create({
   },
   headerActionDisabled: {
     opacity: 0.35,
+  },
+  // Header pill: dim outline when off, white when the recording is explicit
+  explicitToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.3)',
+  },
+  explicitToggleOn: {
+    borderColor: '#fff',
+  },
+  explicitLabel: {
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.55)',
+  },
+  explicitLabelOn: {
+    color: '#fff',
   },
   successOverlay: {
     position: 'absolute',

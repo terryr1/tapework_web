@@ -15,6 +15,7 @@ import { ClipDetails } from '../components/mixtape/mixtape';
 import PlayerControls2, { ART_TO_PROGRESS_GAP } from '../components/playerControlsView2';
 import { MaterialSymbol, SYMBOL_SIZE } from '../components/materialSymbols';
 import SwipeToDelete from '../components/swipeToDelete';
+import ExplicitBadge from '../components/explicitBadge';
 import { BoldText, Text } from '../components/text';
 import { getImageUrl, iconSize } from '../constants';
 
@@ -476,7 +477,10 @@ export default function Artist(props: ArtistProps) {
                                 >
                                     {data.title || 'Untitled'}
                                 </BoldText>
-                                <Text style={styles.songDetails} numberOfLines={1}>{details}</Text>
+                                <View style={styles.songDetailsRow}>
+                                    {data.explicit === true && <ExplicitBadge />}
+                                    <Text style={styles.songDetails} numberOfLines={1}>{details}</Text>
+                                </View>
                             </View>
                             <Ionicons
                                 name={isCurrent && globalPlayer.isPlaying ? 'pause' : 'play'}
@@ -642,10 +646,17 @@ const styles = StyleSheet.create({
     songTitleCurrent: {
         color: '#FF2400',
     },
+    // The E badge (explicit songs) sits before the details
+    songDetailsRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        marginTop: 3,
+    },
     songDetails: {
+        flexShrink: 1,
         fontSize: 12,
         color: 'rgba(255,255,255,0.45)',
-        marginTop: 3,
     },
 });
 

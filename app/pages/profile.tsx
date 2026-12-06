@@ -11,6 +11,7 @@ import {
     Pressable,
     ScrollView,
     StyleSheet,
+    Switch,
     TextInput,
     TouchableOpacity,
     View,
@@ -43,6 +44,8 @@ export default function Profile() {
     const [avatarUrl, setAvatarUrl] = useState(() => getImageUrl(user?.uid ?? ''));
     // While the server checks a new photo for explicit content
     const [checkingPhoto, setCheckingPhoto] = useState(false);
+    // "Block explicit content": hides songs marked explicit
+    const [blockExplicit, setBlockExplicit] = useState(false);
 
     if (!user) {
         throw new Error('User not signed in');
@@ -57,6 +60,7 @@ export default function Profile() {
         if (userResponse?.userData) {
             setName(userResponse.userData.name || '');
             setHandle(userResponse.userData.handle || '');
+            setBlockExplicit(userResponse.userData.blockExplicit === true);
         }
     }, [userResponse]);
 
@@ -125,6 +129,26 @@ export default function Profile() {
     const refreshEverywhere = (newName?: string) => {
         queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] !== 'randomClip' });
         nowPlaying.refreshArtist(user.uid, newName);
+    };
+
+    // Flips at once; goes back if saving fails. Then every list reloads
+    // without (or with) explicit songs.
+    const toggleBlockExplicit = async (value: boolean) => {
+        setBlockExplicit(value);
+        try {
+            const idToken = await user.getIdToken();
+            const res = await fetch('https://tapework-6sddqqy7.uc.gateway.dev/update-user', {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ blockExplicit: value }),
+            });
+            if (!res.ok) throw new Error(`setting not saved (${res.status})`);
+            refreshEverywhere();
+        } catch (e) {
+            console.warn(e);
+            setBlockExplicit(!value);
+            Alert.alert('Setting not saved', 'Please try again.');
+        }
     };
 
     const saveProfile = async () => {
@@ -276,6 +300,29 @@ export default function Profile() {
                 </View>
 
                 <View style={styles.section}>
+                    <Text style={styles.sectionLabel}>CONTENT</Text>
+                    <Pressable
+                        style={styles.settingRow}
+                        onPress={() => toggleBlockExplicit(!blockExplicit)}
+                        accessibilityRole="switch"
+                        accessibilityState={{ checked: blockExplicit }}
+                    >
+                        <View style={{ flex: 1 }}>
+                            <Text style={styles.settingText}>Block explicit content</Text>
+                            <Text style={styles.settingHint}>
+                                Hides songs marked explicit. Explicit images are never allowed.
+                            </Text>
+                        </View>
+                        <Switch
+                            value={blockExplicit}
+                            onValueChange={toggleBlockExplicit}
+                            trackColor={{ true: '#FF2400', false: 'rgba(255,255,255,0.2)' }}
+                            ios_backgroundColor="rgba(255,255,255,0.2)"
+                        />
+                    </Pressable>
+                </View>
+
+                <View style={styles.section}>
                     <Text style={styles.sectionLabel}>ABOUT</Text>
                     <SettingRow label="Privacy Policy" onPress={() => WebBrowser.openBrowserAsync(PRIVACY_URL)} />
                     <SettingRow label="Terms of Service" onPress={() => WebBrowser.openBrowserAsync(TERMS_URL)} />
@@ -408,6 +455,11 @@ const styles = StyleSheet.create({
         fontSize: 15,
         color: '#fff',
         fontFamily: 'Quicksand_400Regular',
+    },
+    settingHint: {
+        fontSize: 12,
+        color: 'rgba(255,255,255,0.45)',
+        marginTop: 3,
     },
 });
 
