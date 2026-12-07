@@ -1,7 +1,7 @@
 import { NativeAudioInterfaceModule } from '@/modules/native-audio-interface';
 import { useIsFocused } from '@react-navigation/native';
 import { useEffect } from 'react';
-import { AppState } from 'react-native';
+import { AppState, View } from 'react-native';
 import Animated, { Easing, SharedValue, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { getLoadedSongKey } from '../../api/mediaCache';
@@ -41,7 +41,8 @@ const INSET = 6;
 // Tallest bar, as a share of the tile's height (capped in points)
 const HEIGHT_SHARE = 0.22;
 const MAX_BAR_HEIGHT = 48;
-const MIN_BAR_HEIGHT = 2;
+// Bars shorter than this aren't drawn, so silence shows nothing
+const MIN_BAR_HEIGHT = 1;
 // A little independent flicker per bar, so neighbours sharing a band
 // don't move as one block (0 = none)
 const SHIMMER = 0.25;
@@ -194,21 +195,24 @@ export function TileBars({ tileWidth, tileHeight, bands, clock }: {
             const level = levels[lo] + (levels[hi] - levels[lo]) * (p - lo);
             // Each bar flickers at its own speed, only while it's up
             const flicker = 1 - SHIMMER + SHIMMER * (0.5 + 0.5 * Math.sin(t * (5 + (i % 7) * 1.3) + i * 2.1));
-            const h = MIN_BAR_HEIGHT + (maxHeight - MIN_BAR_HEIGHT) * Math.min(1, level * flicker);
+            const h = maxHeight * Math.min(1, level * flicker);
+            // No sound: no bar at all (not even a dot)
+            if (h < MIN_BAR_HEIGHT) continue;
             const x = startX + i * (BAR_WIDTH + BAR_GAP);
             d += `M${x.toFixed(1)} ${baseY.toFixed(1)}h${BAR_WIDTH}v${(-h).toFixed(1)}h${-BAR_WIDTH}Z`;
         }
-        return { d };
+        // An empty shape when every bar is silent
+        return { d: d || 'M0 0' };
     });
 
+    // The wrapping View passes taps through to the tile below (tapping a
+    // tile mutes its layer). pointerEvents on the Svg itself is ignored on
+    // iOS, so the bars were swallowing those taps.
     return (
-        <Svg
-            width={tileWidth}
-            height={tileHeight}
-            style={{ position: 'absolute', left: 0, top: 0 }}
-            pointerEvents="none"
-        >
-            <AnimatedPath animatedProps={animatedProps} fill={BAR_COLOR} />
-        </Svg>
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: tileWidth, height: tileHeight }}>
+            <Svg width={tileWidth} height={tileHeight}>
+                <AnimatedPath animatedProps={animatedProps} fill={BAR_COLOR} />
+            </Svg>
+        </View>
     );
 }
