@@ -1,72 +1,49 @@
 import { NativeAudioInterfaceModule } from '@/modules/native-audio-interface';
 import { useIsFocused } from '@react-navigation/native';
 import { useEffect } from 'react';
-import { AppState } from 'react-native';
-import Animated, { Easing, SharedValue, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
-import Svg, { Path } from 'react-native-svg';
+import { AppState, Dimensions } from 'react-native';
+import { Easing, SharedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 import { getLoadedSongKey } from '../../api/mediaCache';
 import { useGlobalAudioPlayer } from '../AudioPlayerContext';
+import { freshMemory, toHeights, WAVE_MAX_HEIGHT, WAVE_TIMING, WaveOutline } from '../tabWave';
 import { ClipDetails } from './mixtape';
 
 /**
- * A wave along the bottom of each album-art tile that moves with that
- * tile's own layer: the audio engine measures every layer separately
- * before mixing them (getTrackLevels).
+ * The bottom bar's wave, on each album-art tile: the same outline, crests,
+ * timing and faint white fill (tabWave.tsx), pushing out of the tile's top
+ * and bottom edges.
  *
- * Cost: one reading of all layers about 60 times a second, only while
- * music plays, the screen is in view and the app is open. Each tile's wave
- * is redrawn on the UI thread. Builds without getTrackLevels show still
- * tiles.
+ * The crests follow the song's bass, mid and treble, as the bar's did. Each
+ * tile's wave is scaled by how loud its own layer is right now compared
+ * with the loudest layer (the engine meters every layer before mixing,
+ * getTrackLevels), so a quiet layer's wave stays small and a muted one flat.
+ * With one layer, it's exactly the bar's wave.
+ *
+ * Cost: one reading 60 times a second, only while music plays, the screen
+ * is in view and the app is open; drawing runs on the UI thread.
  */
 
 // The most tiles the art shows (mixtapeArt's 9-tile layout)
 const MAX_TILES = 9;
-const POLL_MS = 16;
-// Same feel as the old tab-bar wave (tabWave.tsx): each layer is measured
-// against its own recent peak, and jumps above its recent average pop up
-const RANGE_DB = 30;
-const PEAK_FALL_DB_PER_SEC = 6;
-const MIN_PEAK_DB = -50;
-const AVERAGE_SECONDS = 0.4;
-const STEADY_SHARE = 0.45;
-const BEAT_BOOST = 1.3;
-const RISE_MS = 20;
-const FALL_MS = 200;
-const LATENCY_CHECK_MS = 2000;
-const MAX_LATENCY_MS = 400;
-// The wave: white, see-through, up to this share of the tile's height
-export const TILE_WAVE_COLOR = 'rgba(255,255,255,0.35)';
-const MAX_HEIGHT_SHARE = 0.22;
-const CRESTS = 2; // full sine waves across a tile
-const POINTS = 32; // points along the wave (more = smoother)
-// How fast the wave drifts sideways while playing, in crests per second
-const DRIFT_PER_SEC = 0.35;
-
-type Memory = { peakDb: number[]; average: number[] };
-
-/** Raw engine envelope -> 0..1 for one layer, using its remembered peak/average */
-const toLevel = (raw: number, memory: Memory, i: number, dt: number) => {
-    const averageK = 1 - Math.exp(-dt / AVERAGE_SECONDS);
-    const db = 20 * Math.log10(Math.max(raw, 1e-6));
-    const peak = Math.max(db, memory.peakDb[i] - PEAK_FALL_DB_PER_SEC * dt, MIN_PEAK_DB);
-    memory.peakDb[i] = peak;
-    const level = Math.min(1, Math.max(0, (db - (peak - RANGE_DB)) / RANGE_DB));
-    const average = memory.average[i] + (level - memory.average[i]) * averageK;
-    memory.average[i] = average;
-    return Math.min(1, STEADY_SHARE * level + BEAT_BOOST * Math.max(0, level - average));
-};
+const BAND_COUNT = 7;
+// The bar's fill: a faint white panel (tabBar.tsx)
+export const TILE_WAVE_COLOR = 'rgba(255,255,255,0.07)';
+// The bar's flat top edge on this phone (85% of the screen, 20pt corners),
+// so a tile that size gets the wave at exactly the bar's size
+const BAR_STRAIGHT_EDGE = Dimensions.get('window').width * 0.85 - 2 * 20;
+// Layer loudness: how quickly a layer's share follows changes
+const SHARE_SECONDS = 0.08;
 
 /**
- * One animated level (0..1) per tile, plus a shared phase that drifts the
- * waves sideways while playing. Tiles without their own audio (or a song
- * that isn't the one loaded in the player) stay flat.
+ * Seven crest heights per tile (in points at scale 1), following the music
+ * while it plays and easing flat when it stops.
  */
-export function useTileLevels(clips: ClipDetails[], enabled: boolean): { levels: SharedValue<number>[]; phase: SharedValue<number> } {
+export function useTileBands(clips: ClipDetails[], enabled: boolean): SharedValue<number>[][] {
     const player = useGlobalAudioPlayer();
     const isFocused = useIsFocused();
     // Fixed count, so hooks run in the same order every render
-    const levels = Array.from({ length: MAX_TILES }, () => useSharedValue(0));
-    const phase = useSharedValue(0);
+    const values = Array.from({ length: MAX_TILES * BAND_COUNT }, () => useSharedValue(0));
+    const tiles = Array.from({ length: MAX_TILES }, (_, t) => values.slice(t * BAND_COUNT, (t + 1) * BAND_COUNT));
 
     // Which engine track each tile plays: the player loads only clips with
     // audio, in this order (see the player controls' loadSong)
@@ -77,27 +54,24 @@ export function useTileLevels(clips: ClipDetails[], enabled: boolean): { levels:
     })();
 
     useEffect(() => {
-        const flatten = () => levels.forEach((level) => {
-            level.value = withTiming(0, { duration: 250, easing: Easing.linear });
-        });
-        const getTrackLevels = NativeAudioInterfaceModule.getTrackLevels;
         if (!enabled) return;
-        if (!player.isPlaying || !isFocused || !getTrackLevels) {
-            flatten();
+        const getLevels = NativeAudioInterfaceModule.getLevels;
+        const getTrackLevels = NativeAudioInterfaceModule.getTrackLevels;
+        if (!player.isPlaying || !isFocused || !getLevels) {
+            values.forEach((v) => { v.value = withTiming(0, { duration: 250, easing: Easing.linear }); });
             return;
         }
 
-        const memory: Memory = {
-            peakDb: new Array(MAX_TILES).fill(MIN_PEAK_DB),
-            average: new Array(MAX_TILES).fill(0),
-        };
-        const lastTarget = new Array(MAX_TILES).fill(0);
-        // Readings wait out the output latency (Bluetooth), so the waves
-        // move with what you hear
+        const { POLL_MS, RISE_MS, FALL_MS, LATENCY_CHECK_MS, MAX_LATENCY_MS } = WAVE_TIMING;
+        const memory = freshMemory();
+        const share = new Array(MAX_TILES).fill(0);
+        const lastTarget = new Array(MAX_TILES * BAND_COUNT).fill(0);
         const getOutputLatency = NativeAudioInterfaceModule.getOutputLatency;
         let latencyMs = 0;
         let latencyCheckedAt = 0;
-        const queue: { at: number; values: number[] }[] = [];
+        // Readings wait out the output latency (Bluetooth), so the waves
+        // move with what you hear
+        const queue: { at: number; heights: number[] }[] = [];
         let lastRead = Date.now();
         let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -106,23 +80,38 @@ export function useTileLevels(clips: ClipDetails[], enabled: boolean): { levels:
                 const now = Date.now();
                 const dt = Math.min((now - lastRead) / 1000, 0.25);
                 lastRead = now;
-                phase.value = (phase.value + dt * DRIFT_PER_SEC) % 1;
                 if (getOutputLatency && now - latencyCheckedAt > LATENCY_CHECK_MS) {
                     latencyCheckedAt = now;
                     latencyMs = Math.min(Math.max((getOutputLatency() ?? 0) * 1000, 0), MAX_LATENCY_MS);
                 }
-                // Another screen's song is in the player: nothing to follow here
-                const raw = getLoadedSongKey() === songKey ? (getTrackLevels() ?? []) : [];
-                const values = trackOfTile.slice(0, MAX_TILES).map((track, tile) =>
-                    track >= 0 && track < raw.length ? toLevel(raw[track], memory, tile, dt) : 0);
-                queue.push({ at: now, values });
+                // Another screen's song is in the player: stay flat
+                const ours = getLoadedSongKey() === songKey;
+                const crests = ours ? toHeights(getLevels() ?? [], memory, dt) : new Array(BAND_COUNT).fill(0);
+                // Each layer's loudness against the loudest one. Builds
+                // without the per-layer meter treat every unmuted layer as full.
+                const raw = ours && getTrackLevels ? (getTrackLevels() ?? []) : null;
+                const loudest = raw ? Math.max(...raw, 1e-6) : 1;
+                const k = 1 - Math.exp(-dt / SHARE_SECONDS);
+                const heights: number[] = [];
+                for (let t = 0; t < MAX_TILES; t++) {
+                    const track = trackOfTile[t] ?? -1;
+                    let target = 0;
+                    if (track >= 0) {
+                        if (raw) target = track < raw.length ? Math.min(1, raw[track] / loudest) : 0;
+                        else target = clips[t]?.enabled ? 1 : 0;
+                    }
+                    share[t] += (target - share[t]) * k;
+                    for (let b = 0; b < BAND_COUNT; b++) heights.push(crests[b] * share[t]);
+                }
+                queue.push({ at: now, heights });
                 let due: number[] | null = null;
-                while (queue.length > 0 && now - queue[0].at >= latencyMs) due = queue.shift()!.values;
+                while (queue.length > 0 && now - queue[0].at >= latencyMs) due = queue.shift()!.heights;
                 if (!due) return;
-                due.forEach((value, i) => {
-                    const rising = value > lastTarget[i];
-                    lastTarget[i] = value;
-                    levels[i].value = withTiming(value, {
+                due.forEach((height, i) => {
+                    // Rise quickly, fall slowly, like the bar
+                    const rising = height > lastTarget[i];
+                    lastTarget[i] = height;
+                    values[i].value = withTiming(height, {
                         duration: rising ? RISE_MS : FALL_MS,
                         easing: rising ? Easing.out(Easing.quad) : Easing.linear,
                     });
@@ -148,43 +137,38 @@ export function useTileLevels(clips: ClipDetails[], enabled: boolean): { levels:
             stop();
             sub.remove();
         };
-    }, [enabled, player.isPlaying, isFocused, songKey]);
+    }, [enabled, player.isPlaying, isFocused, songKey, clips.map((c) => c.enabled).join(',')]);
 
-    return { levels, phase };
+    return tiles;
 }
 
-const AnimatedPath = Animated.createAnimatedComponent(Path);
-
-/** The wave for one tile, filling up from its bottom edge */
-export function TileWave({ width, height, level, phase }: {
+/**
+ * The bar's wave around one tile. Drawn behind the tile's image, so only
+ * the crests pushing out of its top and bottom edges show.
+ */
+export function TileWave({ left, top, width, height, radius, bands }: {
+    left: number;
+    top: number;
     width: number;
     height: number;
-    level: SharedValue<number>;
-    phase: SharedValue<number>;
+    radius: number;
+    bands: SharedValue<number>[];
 }) {
-    const maxHeight = height * MAX_HEIGHT_SHARE;
-    const animatedProps = useAnimatedProps(() => {
-        const amplitude = level.value * maxHeight;
-        let d = `M0 ${height.toFixed(1)}`;
-        for (let i = 0; i <= POINTS; i++) {
-            const x = (i / POINTS) * width;
-            // 0..1 sine, shifted by the drift
-            const wave = (Math.sin(((i / POINTS) * CRESTS + phase.value) * 2 * Math.PI) + 1) / 2;
-            // Crest rises from a base that also lifts with the level
-            const y = height - amplitude * (0.35 + 0.65 * wave);
-            d += ` L${x.toFixed(1)} ${y.toFixed(1)}`;
-        }
-        return { d: `${d} L${width.toFixed(1)} ${height.toFixed(1)} Z` };
-    });
-
+    // Same size as the bar's wave on a bar-sized tile; smaller tiles get a
+    // proportionally smaller wave
+    const scale = Math.max(0.3, (width - 2 * radius) / BAR_STRAIGHT_EDGE);
+    const margin = WAVE_MAX_HEIGHT * scale + 2;
     return (
-        <Svg
+        <WaveOutline
             width={width}
             height={height}
-            style={{ position: 'absolute', left: 0, top: 0 }}
-            pointerEvents="none"
-        >
-            <AnimatedPath animatedProps={animatedProps} fill={TILE_WAVE_COLOR} />
-        </Svg>
+            radius={radius}
+            margin={margin}
+            color={TILE_WAVE_COLOR}
+            bands={bands}
+            scale={scale}
+            // WaveOutline draws at (-margin, -margin) inside its parent
+            position={{ left, top }}
+        />
     );
 }

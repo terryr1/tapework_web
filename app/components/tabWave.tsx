@@ -65,9 +65,9 @@ const MAX_LATENCY_MS = 400;
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
-type BandMemory = { peakDb: number[]; average: number[] };
+export type BandMemory = { peakDb: number[]; average: number[] };
 
-const freshMemory = (): BandMemory => ({
+export const freshMemory = (): BandMemory => ({
     peakDb: new Array(BAND_COUNT).fill(MIN_PEAK_DB),
     average: new Array(BAND_COUNT).fill(0),
 });
@@ -77,7 +77,7 @@ const freshMemory = (): BandMemory => ({
  * [0, 0, bass, mid, treble, 0, 0]. Only the middle crests move.
  * `memory` carries each band's recent peak and average between reads.
  */
-const toHeights = (raw: number[], memory: BandMemory, dtSeconds: number) => {
+export const toHeights = (raw: number[], memory: BandMemory, dtSeconds: number) => {
     const averageK = 1 - Math.exp(-dtSeconds / AVERAGE_SECONDS);
     const levels = Array.from({ length: BAND_COUNT }, (_, b) => {
         const db = 20 * Math.log10(Math.max(raw[b] ?? 0, 1e-6));
@@ -204,15 +204,33 @@ type Props = {
  * The bar's shape, drawn in a canvas `margin` larger than the bar on every
  * side, with its edge pushed outward by the music.
  */
-export function PillWave({ width, height, radius, margin, defs, mask, color = PILL_COLOR }: Props) {
+export function PillWave(props: Props) {
     const bands = useBandLevels();
-    const [b0, b1, b2, b3, b4, b5, b6] = bands;
+    return <WaveOutline {...props} bands={bands} />;
+}
 
+/** Output latency handling and timings, shared with the album-art tiles */
+export const WAVE_TIMING = { POLL_MS, RISE_MS, FALL_MS, LATENCY_CHECK_MS, MAX_LATENCY_MS };
+
+/**
+ * The tab bar's wave drawing, driven by any 7 crest heights (in points,
+ * at scale 1). `scale` shrinks or grows the crests' length and height
+ * together, so a smaller shape (an album-art tile) shows the same wave.
+ */
+export function WaveOutline({ width, height, radius, margin, defs, mask, color = PILL_COLOR, bands, scale = 1, position }: Props & {
+    bands: SharedValue<number>[];
+    scale?: number;
+    // Where the shape's top-left sits in its parent (default 0, 0)
+    position?: { left: number; top: number };
+}) {
+    const [b0, b1, b2, b3, b4, b5, b6] = bands;
+    const waveClipWidth = WAVE_CLIP_WIDTH * scale;
+    const endEase = END_EASE * scale;
 
     const animatedProps = useAnimatedProps(() => {
         // The 7 crest heights, as the original fed them:
         // [0, 0, bass, mid, treble, 0, 0]
-        const crests = [b0.value, b1.value, b2.value, b3.value, b4.value, b5.value, b6.value];
+        const crests = [b0.value, b1.value, b2.value, b3.value, b4.value, b5.value, b6.value].map((v) => v * scale);
         const r = Math.min(radius, width / 2, height / 2);
         const straightX = width - 2 * r;
         const straightY = height - 2 * r;
@@ -256,9 +274,9 @@ export function PillWave({ width, height, radius, margin, defs, mask, color = PI
             if (ny !== 0 && nx === 0 && straightX > 0) {
                 const along = x - r; // 0..straightX across the flat edge
                 // Point index in the original's 320-point, 480pt-wide wave
-                const k = (along / WAVE_CLIP_WIDTH) * TOTAL_POINTS;
+                const k = (along / waveClipWidth) * TOTAL_POINTS;
                 // Offset so the moving crests' center lands mid-edge
-                const offset = MOVING_CENTER - (straightX / 2 / WAVE_CLIP_WIDTH) * TOTAL_POINTS;
+                const offset = MOVING_CENTER - (straightX / 2 / waveClipWidth) * TOTAL_POINTS;
                 const j = (((k + offset) % TOTAL_POINTS) + TOTAL_POINTS) % TOTAL_POINTS;
                 const crestIndex = Math.floor((j % (POINTS_PER_WAVE * WAVE_COUNT)) / POINTS_PER_WAVE);
                 const nextCrestIndex = Math.min(crestIndex + 1, WAVE_COUNT - 1);
@@ -267,7 +285,7 @@ export function PillWave({ width, height, radius, margin, defs, mask, color = PI
                 const yBase = (Math.sin((j / POINTS_PER_WAVE) * 2 * Math.PI) + 1) / 2;
                 // Ease to flat over the last few points before each corner, so
                 // the rounded ends don't jump (the original ran off-screen)
-                const taper = Math.min(1, along / END_EASE, (straightX - along) / END_EASE);
+                const taper = Math.min(1, along / endEase, (straightX - along) / endEase);
                 push = yBase * amplitude * taper;
             }
 
@@ -282,7 +300,7 @@ export function PillWave({ width, height, radius, margin, defs, mask, color = PI
         <Svg
             width={width + margin * 2}
             height={height + margin * 2}
-            style={{ position: 'absolute', left: -margin, top: -margin }}
+            style={{ position: 'absolute', left: (position?.left ?? 0) - margin, top: (position?.top ?? 0) - margin }}
             pointerEvents="none"
         >
             {defs}
