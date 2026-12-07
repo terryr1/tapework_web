@@ -34,6 +34,7 @@ export default function Mixtape(props: Props) {
             <MixtapeArt
                 widthPercentage={props.widthPercentage}
                 grayscale={false}
+                wave
                 clipDetailsList={props.clipDetailsList}
                 onArtClick={props.clipDetailsList.map((clip, index) => () => {
                     props.updateClip(index, {...clip, enabled: !clip.enabled});

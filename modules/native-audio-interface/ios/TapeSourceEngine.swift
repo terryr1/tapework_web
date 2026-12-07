@@ -198,11 +198,30 @@ final class TapeSourceEngine {
         for b in 0..<TapeSourceEngine.bandCount {
             bandEnvelope[b] *= factor
         }
+        for t in 0..<TapeSourceEngine.maxMeteredTracks {
+            trackEnvelope[t] *= factor
+        }
     }
 
     /// How loud each band is right now, bass first (0 = silent)
     var levels: [Double] {
         withLock { (0..<TapeSourceEngine.bandCount).map { Double(publishedLevels[$0]) } }
+    }
+
+    // MARK: - Per-layer meter (for the wave on each album-art tile)
+    //
+    // One envelope per track, measured before the tracks are mixed, so each
+    // tile can follow its own layer. A muted track falls to 0. Costs two
+    // multiply-adds per sample per track; allocated once, like the bands.
+
+    static let maxMeteredTracks = 16
+    private let trackEnvelope = UnsafeMutablePointer<Float>.allocate(capacity: TapeSourceEngine.maxMeteredTracks)
+    private let publishedTrackLevels = UnsafeMutablePointer<Float>.allocate(capacity: TapeSourceEngine.maxMeteredTracks)
+    private var publishedTrackCount = 0
+
+    /// How loud each loaded track is right now, in load order (0 = silent)
+    var trackLevels: [Double] {
+        withLock { (0..<publishedTrackCount).map { Double(publishedTrackLevels[$0]) } }
     }
 
     init(sampleRate: Double) {
@@ -211,6 +230,8 @@ final class TapeSourceEngine {
         lock.initialize(to: os_unfair_lock())
 
         setUpLevelMeter()
+        trackEnvelope.initialize(repeating: 0, count: TapeSourceEngine.maxMeteredTracks)
+        publishedTrackLevels.initialize(repeating: 0, count: TapeSourceEngine.maxMeteredTracks)
 
         node = AVAudioSourceNode(format: format) { [unowned self] isSilence, _, frameCount, bufferList in
             self.render(isSilence: isSilence, frameCount: Int(frameCount), bufferList: bufferList)
@@ -224,6 +245,8 @@ final class TapeSourceEngine {
         bandState.deallocate()
         bandEnvelope.deallocate()
         publishedLevels.deallocate()
+        trackEnvelope.deallocate()
+        publishedTrackLevels.deallocate()
     }
 
     private func withLock<T>(_ body: () -> T) -> T {
@@ -476,6 +499,7 @@ final class TapeSourceEngine {
             filter1 = 0
             filter2 = 0
             masterGain = 0
+            for t in 0..<TapeSourceEngine.maxMeteredTracks { trackEnvelope[t] = 0 }
         }
 
         guard let set = renderTrackSet, set.frames > 0, !set.tracks.isEmpty else {
@@ -530,6 +554,7 @@ final class TapeSourceEngine {
 
         let total = Double(set.frames)
         let trackCount = set.tracks.count
+        let meteredTracks = min(trackCount, TapeSourceEngine.maxMeteredTracks)
         var ended = false
 
         for i in 0..<frameCount {
@@ -576,10 +601,22 @@ final class TapeSourceEngine {
             for t in 0..<trackCount {
                 let gain = set.gains[t] + (set.targetGains[t] - set.gains[t]) * fadeK
                 set.gains[t] = gain
-                if gain < 0.0001 { continue }
+                if gain < 0.0001 {
+                    // Muted: its tile's wave settles flat
+                    if t < meteredTracks { trackEnvelope[t] -= trackEnvelope[t] * levelReleaseK }
+                    continue
+                }
                 let track = set.tracks[t]
-                left += TapeSourceEngine.sample(track.left, track.frames, readHead) * gain
-                right += TapeSourceEngine.sample(track.right, track.frames, readHead) * gain
+                let l = TapeSourceEngine.sample(track.left, track.frames, readHead) * gain
+                let r = TapeSourceEngine.sample(track.right, track.frames, readHead) * gain
+                left += l
+                right += r
+                if t < meteredTracks {
+                    // This layer alone, as loud as you hear it
+                    let magnitude = abs((l + r) * 0.5 * masterGain)
+                    let env = trackEnvelope[t]
+                    trackEnvelope[t] = env + (magnitude - env) * (magnitude > env ? levelAttackK : levelReleaseK)
+                }
             }
 
             outLeft[i] = left * masterGain
@@ -599,6 +636,11 @@ final class TapeSourceEngine {
         for b in 0..<TapeSourceEngine.bandCount {
             publishedLevels[b] = bandEnvelope[b]
         }
+        let tracks = min(renderTrackSet?.tracks.count ?? 0, TapeSourceEngine.maxMeteredTracks)
+        for t in 0..<tracks {
+            publishedTrackLevels[t] = trackEnvelope[t]
+        }
+        publishedTrackCount = tracks
         if ended && controls.mode == .playing {
             published.ended = true
             controls.mode = .paused

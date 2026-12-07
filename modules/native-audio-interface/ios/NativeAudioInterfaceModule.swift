@@ -198,6 +198,12 @@ public class NativeAudioInterfaceModule: Module {
             self.tape?.levels ?? Array(repeating: 0, count: TapeSourceEngine.bandCount)
         }
 
+        /// How loud each loaded track (layer) is right now, in the order
+        /// they were loaded. Raw envelope values (0 = silent or muted).
+        Function("getTrackLevels") { () -> [Double] in
+            self.tape?.trackLevels ?? []
+        }
+
         /// Seconds between the engine rendering audio (when getLevels
         /// measures it) and it reaching your ears: the output route's latency
         /// (large on Bluetooth) plus one I/O buffer. The app delays the wave

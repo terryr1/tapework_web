@@ -176,6 +176,7 @@ export default function PlayerControls2(props: Props) {
                 <MixtapeArt
                     widthPercentage={.25}
                     grayscale={false}
+                    wave
                     clipDetailsList={props.clips}
                     onArtClick={props.clips.map((clip, index) => () => {
                         console.log('clip');

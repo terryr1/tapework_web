@@ -14,6 +14,7 @@ const ART_IMAGE_PROPS = {
 const TILE_BACKGROUND = '#1a1a1a';
 import { useAccentColor } from '../ColorContext';
 import { ClipDetails } from './mixtape';
+import { TileWave, useTileLevels } from './tileWave';
 
 type Props = {
     clipDetailsList: ClipDetails[];
@@ -21,6 +22,8 @@ type Props = {
     style?: StyleProp<ViewStyle>;
     widthPercentage: number;
     grayscale: boolean;
+    // Each tile shows a wave that moves with its own layer (the player's art)
+    wave?: boolean;
 };
 
 type LayoutConfig = {
@@ -153,23 +156,28 @@ export default function MixtapeArt(props: Props) {
     const cellSize = drawWidth / Math.max(layout.rows, layout.cols);
     const padding = 3; // Padding between images
     const { accentColor } = useAccentColor();
+    const { levels, phase } = useTileLevels(props.clipDetailsList, !!props.wave);
 
     // Single image - use original simple layout
     if (props.clipDetailsList.length === 1) {
         return (
             <View style={[styles.container, props.style]}>
                 <TouchableOpacity onPress={() => props.onArtClick[0]()}>
-                    <Image
-                        source={{ uri: props.clipDetailsList[0].artUri }}
-                        {...ART_IMAGE_PROPS}
-                        style={{
-                            width: drawWidth,
-                            height: drawWidth,
-                            borderRadius: 5,
-                            backgroundColor: TILE_BACKGROUND,
-                            opacity: props.clipDetailsList[0].enabled ? 1 : .25
-                        }}
-                    />
+                    <View style={{ width: drawWidth, height: drawWidth, borderRadius: 5, overflow: 'hidden' }}>
+                        <Image
+                            source={{ uri: props.clipDetailsList[0].artUri }}
+                            {...ART_IMAGE_PROPS}
+                            style={{
+                                width: drawWidth,
+                                height: drawWidth,
+                                backgroundColor: TILE_BACKGROUND,
+                                opacity: props.clipDetailsList[0].enabled ? 1 : .25
+                            }}
+                        />
+                        {props.wave && (
+                            <TileWave width={drawWidth} height={drawWidth} level={levels[0]} phase={phase} />
+                        )}
+                    </View>
                 </TouchableOpacity>
             </View>
         );
@@ -211,6 +219,14 @@ export default function MixtapeArt(props: Props) {
                                     }}
                                 />
                             </TouchableOpacity>
+                            {props.wave && index < levels.length && (
+                                <TileWave
+                                    width={width - padding * 2}
+                                    height={height - padding * 2}
+                                    level={levels[index]}
+                                    phase={phase}
+                                />
+                            )}
                         </View>
                     );
                 })}

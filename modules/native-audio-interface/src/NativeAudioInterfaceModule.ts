@@ -21,6 +21,9 @@ declare class NativeAudioInterfaceModule extends NativeModule<NativeAudioInterfa
   // Seconds from rendering audio to hearing it (route latency + one buffer).
   // Synchronous. Only in builds made after it was added.
   getOutputLatency?(): number;
+  // How loud each loaded track (layer) is right now, in load order (raw,
+  // 0 = silent or muted). Synchronous. Only in builds made after it was added.
+  getTrackLevels?(): number[];
   getDominantColor(imageUri: string): Promise<string>;
   toggleTrack(index: number, enabled: boolean): Promise<void>;
   // Reel scrubbing (iOS only). rate is signed speed: 1 = normal forward, -1 = normal backward.
