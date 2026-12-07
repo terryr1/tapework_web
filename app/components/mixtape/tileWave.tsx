@@ -111,7 +111,6 @@ export function useTileBands(clips: ClipDetails[], enabled: boolean): SharedValu
                         } else {
                             target = clips[t]?.enabled ? 1 : 0;
                         }
-                        else target = clips[t]?.enabled ? 1 : 0;
                     }
                     share[t] += (target - share[t]) * k;
                     for (let b = 0; b < BAND_COUNT; b++) heights.push(crests[b] * share[t]);
