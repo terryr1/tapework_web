@@ -78,8 +78,17 @@ export const freshMemory = (): BandMemory => ({
  * `memory` carries each band's recent peak and average between reads.
  */
 export const toHeights = (raw: number[], memory: BandMemory, dtSeconds: number) => {
+    const levels = toLevels(raw, memory, dtSeconds);
+    const bass = (levels[0] + levels[1]) / 2;
+    const mid = (levels[2] + levels[3] + levels[4]) / 3;
+    const treble = (levels[5] + levels[6]) / 2;
+    return [0, 0, bass, mid, treble, 0, 0].map((v) => v * WAVE_MAX_HEIGHT);
+};
+
+/** All 7 bands, bass first, each 0..1 against its own recent peak */
+export const toLevels = (raw: number[], memory: BandMemory, dtSeconds: number) => {
     const averageK = 1 - Math.exp(-dtSeconds / AVERAGE_SECONDS);
-    const levels = Array.from({ length: BAND_COUNT }, (_, b) => {
+    return Array.from({ length: BAND_COUNT }, (_, b) => {
         const db = 20 * Math.log10(Math.max(raw[b] ?? 0, 1e-6));
         // Remember the loudest recent level, fading slowly
         const peak = Math.max(db, memory.peakDb[b] - PEAK_FALL_DB_PER_SEC * dtSeconds, MIN_PEAK_DB);
@@ -91,10 +100,6 @@ export const toHeights = (raw: number[], memory: BandMemory, dtSeconds: number) 
         const beat = Math.max(0, level - average);
         return Math.min(1, STEADY_SHARE * level + BEAT_BOOST * beat);
     });
-    const bass = (levels[0] + levels[1]) / 2;
-    const mid = (levels[2] + levels[3] + levels[4]) / 3;
-    const treble = (levels[5] + levels[6]) / 2;
-    return [0, 0, bass, mid, treble, 0, 0].map((v) => v * WAVE_MAX_HEIGHT);
 };
 
 /**

@@ -1,24 +1,28 @@
 import { NativeAudioInterfaceModule } from '@/modules/native-audio-interface';
 import { useIsFocused } from '@react-navigation/native';
 import { useEffect } from 'react';
-import { AppState, StyleSheet, View } from 'react-native';
-import Animated, { Easing, SharedValue, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { AppState } from 'react-native';
+import Animated, { Easing, SharedValue, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
+import Svg, { Path } from 'react-native-svg';
 import { getLoadedSongKey } from '../../api/mediaCache';
 import { useGlobalAudioPlayer } from '../AudioPlayerContext';
-import { freshMemory, toHeights, WAVE_MAX_HEIGHT, WAVE_TIMING } from '../tabWave';
+import { freshMemory, toLevels, WAVE_TIMING } from '../tabWave';
 import { ClipDetails } from './mixtape';
 
 /**
- * Spotify-style bouncing bars on each album-art tile (TileBars).
+ * A row of small bouncing bars across the bottom of each album-art tile,
+ * like a spectrum: bass on the left, treble on the right.
  *
- * The three bars follow the song's bass, mid and treble, with the same
- * timing as the old tab-bar wave (tabWave.tsx). Each tile's bars are scaled
- * by how loud its own layer is right now compared with the loudest layer
- * (the engine meters every layer before mixing, getTrackLevels), so a quiet
- * layer's bars stay low and a muted one's rest at the bottom.
+ * The audio engine measures the song in 7 frequency bands; the bars are
+ * spread across them, so neighbouring bars move together. Each tile's bars
+ * are scaled by how loud its own layer is right now compared with the
+ * loudest layer (the engine meters every layer before mixing,
+ * getTrackLevels), so a quiet layer's bars stay low and a muted one's rest
+ * at the bottom.
  *
  * Cost: one reading 60 times a second, only while music plays, the screen
- * is in view and the app is open; drawing runs on the UI thread.
+ * is in view and the app is open. Each tile's bars are one shape, redrawn
+ * on the UI thread, so the bar count barely matters.
  */
 
 // The most tiles the art shows (mixtapeArt's 9-tile layout)
@@ -26,19 +30,34 @@ const MAX_TILES = 9;
 const BAND_COUNT = 7;
 // Layer loudness: how quickly a layer's share follows changes
 const SHARE_SECONDS = 0.08;
-// A layer this far below the loudest one has a flat wave
+// A layer this far below the loudest one rests at the bottom
 const SHARE_RANGE_DB = 30;
+// Bars: width and gap in points, and the most per tile
+const BAR_WIDTH = 3;
+const BAR_GAP = 2;
+const MAX_BARS = 40;
+// Space between the bars and the tile's edges
+const INSET = 6;
+// Tallest bar, as a share of the tile's height (capped in points)
+const HEIGHT_SHARE = 0.22;
+const MAX_BAR_HEIGHT = 48;
+const MIN_BAR_HEIGHT = 2;
+// A little independent flicker per bar, so neighbours sharing a band
+// don't move as one block (0 = none)
+const SHIMMER = 0.25;
+const BAR_COLOR = 'rgba(255,255,255,0.9)';
 
 /**
- * Seven crest heights per tile (in points at scale 1), following the music
- * while it plays and easing flat when it stops.
+ * Seven band levels (0..1) per tile, following the music while it plays
+ * and easing to 0 when it stops, plus a clock (seconds) for the shimmer.
  */
-export function useTileBands(clips: ClipDetails[], enabled: boolean): SharedValue<number>[][] {
+export function useTileBands(clips: ClipDetails[], enabled: boolean): { tiles: SharedValue<number>[][]; clock: SharedValue<number> } {
     const player = useGlobalAudioPlayer();
     const isFocused = useIsFocused();
     // Fixed count, so hooks run in the same order every render
     const values = Array.from({ length: MAX_TILES * BAND_COUNT }, () => useSharedValue(0));
     const tiles = Array.from({ length: MAX_TILES }, (_, t) => values.slice(t * BAND_COUNT, (t + 1) * BAND_COUNT));
+    const clock = useSharedValue(0);
 
     // Which engine track each tile plays: the player loads only clips with
     // audio, in this order (see the player controls' loadSong)
@@ -64,9 +83,9 @@ export function useTileBands(clips: ClipDetails[], enabled: boolean): SharedValu
         const getOutputLatency = NativeAudioInterfaceModule.getOutputLatency;
         let latencyMs = 0;
         let latencyCheckedAt = 0;
-        // Readings wait out the output latency (Bluetooth), so the waves
+        // Readings wait out the output latency (Bluetooth), so the bars
         // move with what you hear
-        const queue: { at: number; heights: number[] }[] = [];
+        const queue: { at: number; levels: number[] }[] = [];
         let lastRead = Date.now();
         let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -75,27 +94,27 @@ export function useTileBands(clips: ClipDetails[], enabled: boolean): SharedValu
                 const now = Date.now();
                 const dt = Math.min((now - lastRead) / 1000, 0.25);
                 lastRead = now;
+                clock.value = clock.value + dt;
                 if (getOutputLatency && now - latencyCheckedAt > LATENCY_CHECK_MS) {
                     latencyCheckedAt = now;
                     latencyMs = Math.min(Math.max((getOutputLatency() ?? 0) * 1000, 0), MAX_LATENCY_MS);
                 }
-                // Another screen's song is in the player: stay flat
+                // Another screen's song is in the player: rest at the bottom
                 const ours = getLoadedSongKey() === songKey;
-                const crests = ours ? toHeights(getLevels() ?? [], memory, dt) : new Array(BAND_COUNT).fill(0);
+                const bands = ours ? toLevels(getLevels() ?? [], memory, dt) : new Array(BAND_COUNT).fill(0);
                 // Each layer's loudness against the loudest one. Builds
                 // without the per-layer meter treat every unmuted layer as full.
                 const raw = ours && getTrackLevels ? (getTrackLevels() ?? []) : null;
                 const loudest = raw ? Math.max(...raw, 1e-6) : 1;
                 const k = 1 - Math.exp(-dt / SHARE_SECONDS);
-                const heights: number[] = [];
+                const levels: number[] = [];
                 for (let t = 0; t < MAX_TILES; t++) {
                     const track = trackOfTile[t] ?? -1;
                     let target = 0;
                     if (track >= 0) {
                         if (raw) {
-                            // In decibels below the loudest layer: 0 dB = full
-                            // wave, SHARE_RANGE_DB or more below = flat. (A plain
-                            // ratio halved the wave of a layer only 6 dB quieter.)
+                            // In decibels below the loudest layer: 0 dB = full,
+                            // SHARE_RANGE_DB or more below = flat
                             const level = track < raw.length ? raw[track] : 0;
                             const below = 20 * Math.log10(Math.max(level, 1e-6) / loudest);
                             target = Math.min(1, Math.max(0, 1 + below / SHARE_RANGE_DB));
@@ -104,17 +123,17 @@ export function useTileBands(clips: ClipDetails[], enabled: boolean): SharedValu
                         }
                     }
                     share[t] += (target - share[t]) * k;
-                    for (let b = 0; b < BAND_COUNT; b++) heights.push(crests[b] * share[t]);
+                    for (let b = 0; b < BAND_COUNT; b++) levels.push(bands[b] * share[t]);
                 }
-                queue.push({ at: now, heights });
+                queue.push({ at: now, levels });
                 let due: number[] | null = null;
-                while (queue.length > 0 && now - queue[0].at >= latencyMs) due = queue.shift()!.heights;
+                while (queue.length > 0 && now - queue[0].at >= latencyMs) due = queue.shift()!.levels;
                 if (!due) return;
-                due.forEach((height, i) => {
-                    // Rise quickly, fall slowly, like the bar
-                    const rising = height > lastTarget[i];
-                    lastTarget[i] = height;
-                    values[i].value = withTiming(height, {
+                due.forEach((level, i) => {
+                    // Rise quickly, fall slowly, like a VU meter
+                    const rising = level > lastTarget[i];
+                    lastTarget[i] = level;
+                    values[i].value = withTiming(level, {
                         duration: rising ? RISE_MS : FALL_MS,
                         easing: rising ? Easing.out(Easing.quad) : Easing.linear,
                     });
@@ -142,52 +161,54 @@ export function useTileBands(clips: ClipDetails[], enabled: boolean): SharedValu
         };
     }, [enabled, player.isPlaying, isFocused, songKey, clips.map((c) => c.enabled).join(',')]);
 
-    return tiles;
+    return { tiles, clock };
 }
 
-/**
- * Spotify-style "now playing" bars in a tile's corner: three small white
- * bars bouncing with the music (bass, mid, treble), sized by this tile's
- * own layer, so a muted or quiet layer's bars sit low.
- */
-export function TileBars({ tileHeight, bands }: { tileHeight: number; bands: SharedValue<number>[] }) {
-    // Scaled to the tile: ~16pt on the feed's art, smaller on small art
-    const maxHeight = Math.min(16, Math.max(8, tileHeight * 0.1));
-    const minHeight = Math.max(2, maxHeight * 0.2);
-    const barWidth = Math.max(2, Math.round(maxHeight * 0.22));
-    const inset = Math.max(4, Math.round(maxHeight * 0.5));
+const AnimatedPath = Animated.createAnimatedComponent(Path);
+
+/** The row of bars across the bottom of one tile, drawn as one shape */
+export function TileBars({ tileWidth, tileHeight, bands, clock }: {
+    tileWidth: number;
+    tileHeight: number;
+    bands: SharedValue<number>[];
+    clock: SharedValue<number>;
+}) {
+    const usable = Math.max(0, tileWidth - INSET * 2);
+    const count = Math.max(3, Math.min(MAX_BARS, Math.floor((usable + BAR_GAP) / (BAR_WIDTH + BAR_GAP))));
+    // Centre the row in the tile
+    const rowWidth = count * BAR_WIDTH + (count - 1) * BAR_GAP;
+    const startX = (tileWidth - rowWidth) / 2;
+    const maxHeight = Math.min(MAX_BAR_HEIGHT, Math.max(8, tileHeight * HEIGHT_SHARE));
+    const baseY = tileHeight - INSET;
+    const [b0, b1, b2, b3, b4, b5, b6] = bands;
+
+    const animatedProps = useAnimatedProps(() => {
+        const levels = [b0.value, b1.value, b2.value, b3.value, b4.value, b5.value, b6.value];
+        const t = clock.value;
+        let d = '';
+        for (let i = 0; i < count; i++) {
+            // Where this bar falls across the 7 bands, bass to treble
+            const p = count === 1 ? 0 : (i / (count - 1)) * (BAND_COUNT - 1);
+            const lo = Math.floor(p);
+            const hi = Math.min(lo + 1, BAND_COUNT - 1);
+            const level = levels[lo] + (levels[hi] - levels[lo]) * (p - lo);
+            // Each bar flickers at its own speed, only while it's up
+            const flicker = 1 - SHIMMER + SHIMMER * (0.5 + 0.5 * Math.sin(t * (5 + (i % 7) * 1.3) + i * 2.1));
+            const h = MIN_BAR_HEIGHT + (maxHeight - MIN_BAR_HEIGHT) * Math.min(1, level * flicker);
+            const x = startX + i * (BAR_WIDTH + BAR_GAP);
+            d += `M${x.toFixed(1)} ${baseY.toFixed(1)}h${BAR_WIDTH}v${(-h).toFixed(1)}h${-BAR_WIDTH}Z`;
+        }
+        return { d };
+    });
+
     return (
-        <View
+        <Svg
+            width={tileWidth}
+            height={tileHeight}
+            style={{ position: 'absolute', left: 0, top: 0 }}
             pointerEvents="none"
-            style={[styles.bars, { left: inset, bottom: inset, height: maxHeight, gap: barWidth * 0.7 }]}
         >
-            {[2, 3, 4].map((band) => (
-                <Bar key={band} value={bands[band]} width={barWidth} min={minHeight} max={maxHeight} />
-            ))}
-        </View>
+            <AnimatedPath animatedProps={animatedProps} fill={BAR_COLOR} />
+        </Svg>
     );
 }
-
-function Bar({ value, width, min, max }: { value: SharedValue<number>; width: number; min: number; max: number }) {
-    const style = useAnimatedStyle(() => ({
-        // value is a crest height, 0..WAVE_MAX_HEIGHT
-        height: min + (max - min) * Math.min(1, value.value / WAVE_MAX_HEIGHT),
-    }));
-    return <Animated.View style={[styles.bar, { width, borderRadius: width / 2 }, style]} />;
-}
-
-const styles = StyleSheet.create({
-    bars: {
-        position: 'absolute',
-        flexDirection: 'row',
-        alignItems: 'flex-end',
-        // Readable on light art too
-        shadowColor: '#000',
-        shadowOpacity: 0.5,
-        shadowRadius: 3,
-        shadowOffset: { width: 0, height: 0 },
-    },
-    bar: {
-        backgroundColor: '#fff',
-    },
-});
