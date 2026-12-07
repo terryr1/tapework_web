@@ -37,8 +37,6 @@ const BAR_WIDTH = 3;
 const BAR_GAP = 2;
 // Enough for a full-width tile on the largest iPhones
 const MAX_BARS = 90;
-// Space between the bars and the tile's bottom edge
-const INSET = 6;
 // Tallest bar, as a share of the tile's height (capped in points)
 const HEIGHT_SHARE = 0.22;
 const MAX_BAR_HEIGHT = 48;
@@ -181,7 +179,8 @@ export function TileBars({ tileWidth, tileHeight, bands, clock }: {
     const barWidth = (tileWidth - (count - 1) * BAR_GAP) / count;
     const startX = 0;
     const maxHeight = Math.min(MAX_BAR_HEIGHT, Math.max(8, tileHeight * HEIGHT_SHARE));
-    const baseY = tileHeight - INSET;
+    // The bars stand on the tile's bottom edge
+    const baseY = tileHeight;
     const [b0, b1, b2, b3, b4, b5, b6] = bands;
 
     const animatedProps = useAnimatedProps(() => {
