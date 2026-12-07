@@ -16,6 +16,9 @@ import { useAccentColor } from '../ColorContext';
 import { ClipDetails } from './mixtape';
 import { TileBars, useTileBands } from './tileWave';
 
+// Tiles that can show bars (mixtapeArt's largest layout)
+const MAX_BAR_TILES = 9;
+
 type Props = {
     clipDetailsList: ClipDetails[];
     onArtClick: Function[];
@@ -156,7 +159,7 @@ export default function MixtapeArt(props: Props) {
     const cellSize = drawWidth / Math.max(layout.rows, layout.cols);
     const padding = 3; // Padding between images
     const { accentColor } = useAccentColor();
-    const { tiles: tileBands, clock } = useTileBands(props.clipDetailsList, !!props.wave);
+    const { values: tileValues, clock } = useTileBands(props.clipDetailsList, !!props.wave);
 
     // Single image - use original simple layout
     if (props.clipDetailsList.length === 1) {
@@ -175,7 +178,7 @@ export default function MixtapeArt(props: Props) {
                         }}
                     />
                     {props.wave && (
-                        <TileBars tileWidth={drawWidth} tileHeight={drawWidth} bands={tileBands[0]} clock={clock} />
+                        <TileBars tileWidth={drawWidth} tileHeight={drawWidth} tile={0} values={tileValues} clock={clock} />
                     )}
                 </TouchableOpacity>
             </View>
@@ -218,11 +221,12 @@ export default function MixtapeArt(props: Props) {
                                     }}
                                 />
                             </TouchableOpacity>
-                            {props.wave && index < tileBands.length && (
+                            {props.wave && index < MAX_BAR_TILES && (
                                 <TileBars
                                     tileWidth={width - padding * 2}
                                     tileHeight={height - padding * 2}
-                                    bands={tileBands[index]}
+                                    tile={index}
+                                    values={tileValues}
                                     clock={clock}
                                 />
                             )}

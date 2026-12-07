@@ -10,6 +10,8 @@ const PILL_PADDING = 0;
 // Each icon's tap area. Narrower than a third of the row, so the icons
 // spread out toward the edges; still well over the 44pt minimum tap size.
 const TAB_WIDTH = 64;
+// How much closer together the icons sit than fully spread out (0.05 = 5%)
+const ICONS_CLOSER = 0.05;
 
 // The pill's top sits where the top of a standard iOS tab bar would be: a
 // 49pt row above the home indicator. Never closer to the bottom than
@@ -90,6 +92,9 @@ export function TapeTabBar({ state, navigation }: BottomTabBarProps) {
             style={[styles.bar, {
                 width: pillWidth,
                 left: (width - pillWidth) / 2,
+                // Pulls the outer icons in so the icons are ICONS_CLOSER
+                // closer together than spread across the full row
+                paddingHorizontal: ((pillWidth - TAB_WIDTH) * ICONS_CLOSER) / 2,
                 // Floats just above the home indicator
                 bottom: pillBottom(insets.bottom),
             }]}

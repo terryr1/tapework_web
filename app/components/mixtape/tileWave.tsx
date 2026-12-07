@@ -2,43 +2,46 @@ import { NativeAudioInterfaceModule } from '@/modules/native-audio-interface';
 import { useIsFocused } from '@react-navigation/native';
 import { useEffect } from 'react';
 import { AppState, View } from 'react-native';
-import Animated, { Easing, SharedValue, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { SharedValue, useAnimatedProps, useFrameCallback, useSharedValue } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { getLoadedSongKey } from '../../api/mediaCache';
 import { useGlobalAudioPlayer } from '../AudioPlayerContext';
-import { freshMemory, toLevels, WAVE_TIMING } from '../tabWave';
+import { BandMemory, freshMemory, toLevels, WAVE_TIMING } from '../tabWave';
 import { ClipDetails } from './mixtape';
 
 /**
- * A row of small bouncing bars across the bottom of each album-art tile,
- * like a spectrum: bass on the left, treble on the right.
+ * Bouncing bars along the bottom of each album-art tile, bass on the left
+ * and treble on the right, each tile following only its own layer.
  *
- * The audio engine measures the song in 7 frequency bands; the bars are
- * spread across them, so neighbouring bars move together. Each tile's bars
- * are scaled by how loud its own layer is right now compared with the
- * loudest layer (the engine meters every layer before mixing,
- * getTrackLevels), so a quiet layer's bars stay low and a muted one's rest
- * at the bottom.
+ * The audio engine splits every layer into 7 frequency bands by itself,
+ * before mixing (getTrackBands), so muting one tile never changes another
+ * tile's bars. It only does that while bars are on screen
+ * (setTrackBandsEnabled), so background listening costs nothing extra.
+ * Older builds without it fall back to the whole song's bands, scaled by
+ * each layer's loudness.
  *
- * Cost: one reading 60 times a second, only while music plays, the screen
- * is in view and the app is open. Each tile's bars are one shape, redrawn
- * on the UI thread, so the bar count barely matters.
+ * Keeping taps responsive: the JS thread reads the engine 60 times a second
+ * and hands over one array of targets. The smoothing (fast rise, slow fall)
+ * and drawing both run on the UI thread, so nothing piles up on the thread
+ * that handles touches.
  */
 
 // The most tiles the art shows (mixtapeArt's 9-tile layout)
 const MAX_TILES = 9;
 const BAND_COUNT = 7;
-// Layer loudness: how quickly a layer's share follows changes
+const VALUE_COUNT = MAX_TILES * BAND_COUNT;
+// Fallback (older builds): a layer this far below the loudest one is flat
 const SHARE_SECONDS = 0.08;
-// A layer this far below the loudest one rests at the bottom
 const SHARE_RANGE_DB = 30;
-// Bars: width and gap in points, and the most per tile
-// Thin bars: width and gap in points, and the most per tile
-const BAR_WIDTH = 3;
-const BAR_GAP = 2;
-const MAX_BARS = 90;
-// Enough for a full-width tile on the largest iPhones
-
+// Smoothing on the UI thread: rise almost at once, fall slowly (seconds)
+const RISE_SECONDS = 0.012;
+const FALL_SECONDS = 0.09;
+// Keep animating this long after music stops, so bars fall away smoothly
+const SETTLE_MS = 600;
+// Bars on every tile, whatever its size
+const BARS_PER_TILE = 9;
+// Gap between bars, as a share of each bar's slot (~4pt on a full-width tile)
+const GAP_SHARE = 0.11;
 // Tallest bar, as a share of the tile's height (capped in points)
 const HEIGHT_SHARE = 0.22;
 const MAX_BAR_HEIGHT = 48;
@@ -47,22 +50,39 @@ const MIN_BAR_HEIGHT = 1;
 // A little independent flicker per bar, so neighbours sharing a band
 // don't move as one block (0 = none)
 const SHIMMER = 0.25;
-// See-through white: the artist list's selected-song highlight (7%,
-// artist.tsx songRowCurrent) plus 5%
-const BAR_COLOR = 'rgba(255,255,255,0.12)';
+// See-through white (22%)
+const BAR_COLOR = 'rgba(255,255,255,0.22)';
 // Corner rounding at the top of each bar
 const BAR_RADIUS = 3;
 
+// More than one album art can be mounted (feed, artist pages): the engine's
+// per-layer meter stays on while any of them is showing bars
+let trackBandUsers = 0;
+const useTrackBandMeter = (active: boolean) => {
+    useEffect(() => {
+        const set = NativeAudioInterfaceModule.setTrackBandsEnabled;
+        if (!active || !set) return;
+        trackBandUsers += 1;
+        if (trackBandUsers === 1) set(true);
+        return () => {
+            trackBandUsers -= 1;
+            if (trackBandUsers === 0) set(false);
+        };
+    }, [active]);
+};
+
+const zeros = () => new Array(VALUE_COUNT).fill(0);
+
 /**
- * Seven band levels (0..1) per tile, following the music while it plays
- * and easing to 0 when it stops, plus a clock (seconds) for the shimmer.
+ * Seven band levels (0..1) per tile, flat: tile after tile. Smoothed on the
+ * UI thread. Plus a clock (seconds) for the shimmer.
  */
-export function useTileBands(clips: ClipDetails[], enabled: boolean): { tiles: SharedValue<number>[][]; clock: SharedValue<number> } {
+export function useTileBands(clips: ClipDetails[], enabled: boolean): { values: SharedValue<number[]>; clock: SharedValue<number> } {
     const player = useGlobalAudioPlayer();
     const isFocused = useIsFocused();
-    // Fixed count, so hooks run in the same order every render
-    const values = Array.from({ length: MAX_TILES * BAND_COUNT }, () => useSharedValue(0));
-    const tiles = Array.from({ length: MAX_TILES }, (_, t) => values.slice(t * BAND_COUNT, (t + 1) * BAND_COUNT));
+    // Targets from the engine (JS thread writes) and what's drawn (UI thread)
+    const targets = useSharedValue<number[]>(zeros());
+    const values = useSharedValue<number[]>(zeros());
     const clock = useSharedValue(0);
 
     // Which engine track each tile plays: the player loads only clips with
@@ -72,78 +92,110 @@ export function useTileBands(clips: ClipDetails[], enabled: boolean): { tiles: S
         let track = 0;
         return clips.map((clip) => (clip.streamUri ? track++ : -1));
     })();
+    const enabledKey = clips.map((c) => c.enabled).join(',');
+    const live = enabled && player.isPlaying && isFocused;
+
+    useTrackBandMeter(live);
+
+    // Smoothing and the shimmer clock, every frame, on the UI thread
+    const frame = useFrameCallback((info) => {
+        'worklet';
+        const dt = Math.min((info.timeSincePreviousFrame ?? 16) / 1000, 0.1);
+        const riseK = 1 - Math.exp(-dt / RISE_SECONDS);
+        const fallK = 1 - Math.exp(-dt / FALL_SECONDS);
+        const from = values.value;
+        const to = targets.value;
+        const next = new Array(VALUE_COUNT);
+        for (let i = 0; i < VALUE_COUNT; i++) {
+            const v = from[i];
+            const t = to[i];
+            next[i] = v + (t - v) * (t > v ? riseK : fallK);
+        }
+        values.value = next;
+        clock.value = clock.value + dt;
+    }, false);
 
     useEffect(() => {
         if (!enabled) return;
-        const getLevels = NativeAudioInterfaceModule.getLevels;
+        const getTrackBands = NativeAudioInterfaceModule.getTrackBands;
         const getTrackLevels = NativeAudioInterfaceModule.getTrackLevels;
-        if (!player.isPlaying || !isFocused || !getLevels) {
-            values.forEach((v) => { v.value = withTiming(0, { duration: 250, easing: Easing.linear }); });
-            return;
+        const getLevels = NativeAudioInterfaceModule.getLevels;
+
+        if (!live || !getLevels) {
+            // Let the bars fall away, then stop animating
+            targets.value = zeros();
+            frame.setActive(AppState.currentState === 'active');
+            const settle = setTimeout(() => frame.setActive(false), SETTLE_MS);
+            return () => clearTimeout(settle);
         }
 
-        const { POLL_MS, RISE_MS, FALL_MS, LATENCY_CHECK_MS, MAX_LATENCY_MS } = WAVE_TIMING;
-        const memory = freshMemory();
+        const { POLL_MS, LATENCY_CHECK_MS, MAX_LATENCY_MS } = WAVE_TIMING;
+        // Each tile's bands, against that tile's own recent peaks
+        const tileMemory: BandMemory[] = Array.from({ length: MAX_TILES }, freshMemory);
+        const mixMemory = freshMemory();
         const share = new Array(MAX_TILES).fill(0);
-        const lastTarget = new Array(MAX_TILES * BAND_COUNT).fill(0);
         const getOutputLatency = NativeAudioInterfaceModule.getOutputLatency;
         let latencyMs = 0;
         let latencyCheckedAt = 0;
         // Readings wait out the output latency (Bluetooth), so the bars
         // move with what you hear
-        const queue: { at: number; levels: number[] }[] = [];
+        const queue: { at: number; values: number[] }[] = [];
         let lastRead = Date.now();
         let timer: ReturnType<typeof setInterval> | null = null;
+
+        const read = (dt: number): number[] => {
+            // Another screen's song is in the player: nothing here
+            if (getLoadedSongKey() !== songKey) return zeros();
+            const out: number[] = [];
+            const perLayer = getTrackBands?.() ?? [];
+            if (perLayer.length > 0) {
+                // Each tile from its own layer only
+                for (let t = 0; t < MAX_TILES; t++) {
+                    const track = trackOfTile[t] ?? -1;
+                    const raw = track >= 0 ? perLayer.slice(track * BAND_COUNT, (track + 1) * BAND_COUNT) : [];
+                    const levels = raw.length === BAND_COUNT ? toLevels(raw, tileMemory[t], dt) : new Array(BAND_COUNT).fill(0);
+                    out.push(...levels);
+                }
+                return out;
+            }
+            // Older builds: the whole song's bands, scaled by each layer's
+            // loudness against the loudest layer
+            const mix = toLevels(getLevels() ?? [], mixMemory, dt);
+            const raw = getTrackLevels?.() ?? null;
+            const loudest = raw ? Math.max(...raw, 1e-6) : 1;
+            const k = 1 - Math.exp(-dt / SHARE_SECONDS);
+            for (let t = 0; t < MAX_TILES; t++) {
+                const track = trackOfTile[t] ?? -1;
+                let target = 0;
+                if (track >= 0) {
+                    if (raw) {
+                        const level = track < raw.length ? raw[track] : 0;
+                        const below = 20 * Math.log10(Math.max(level, 1e-6) / loudest);
+                        target = Math.min(1, Math.max(0, 1 + below / SHARE_RANGE_DB));
+                    } else {
+                        target = clips[t]?.enabled ? 1 : 0;
+                    }
+                }
+                share[t] += (target - share[t]) * k;
+                for (let b = 0; b < BAND_COUNT; b++) out.push(mix[b] * share[t]);
+            }
+            return out;
+        };
 
         const tick = () => {
             try {
                 const now = Date.now();
                 const dt = Math.min((now - lastRead) / 1000, 0.25);
                 lastRead = now;
-                clock.value = clock.value + dt;
                 if (getOutputLatency && now - latencyCheckedAt > LATENCY_CHECK_MS) {
                     latencyCheckedAt = now;
                     latencyMs = Math.min(Math.max((getOutputLatency() ?? 0) * 1000, 0), MAX_LATENCY_MS);
                 }
-                // Another screen's song is in the player: rest at the bottom
-                const ours = getLoadedSongKey() === songKey;
-                const bands = ours ? toLevels(getLevels() ?? [], memory, dt) : new Array(BAND_COUNT).fill(0);
-                // Each layer's loudness against the loudest one. Builds
-                // without the per-layer meter treat every unmuted layer as full.
-                const raw = ours && getTrackLevels ? (getTrackLevels() ?? []) : null;
-                const loudest = raw ? Math.max(...raw, 1e-6) : 1;
-                const k = 1 - Math.exp(-dt / SHARE_SECONDS);
-                const levels: number[] = [];
-                for (let t = 0; t < MAX_TILES; t++) {
-                    const track = trackOfTile[t] ?? -1;
-                    let target = 0;
-                    if (track >= 0) {
-                        if (raw) {
-                            // In decibels below the loudest layer: 0 dB = full,
-                            // SHARE_RANGE_DB or more below = flat
-                            const level = track < raw.length ? raw[track] : 0;
-                            const below = 20 * Math.log10(Math.max(level, 1e-6) / loudest);
-                            target = Math.min(1, Math.max(0, 1 + below / SHARE_RANGE_DB));
-                        } else {
-                            target = clips[t]?.enabled ? 1 : 0;
-                        }
-                    }
-                    share[t] += (target - share[t]) * k;
-                    for (let b = 0; b < BAND_COUNT; b++) levels.push(bands[b] * share[t]);
-                }
-                queue.push({ at: now, levels });
+                queue.push({ at: now, values: read(dt) });
                 let due: number[] | null = null;
-                while (queue.length > 0 && now - queue[0].at >= latencyMs) due = queue.shift()!.levels;
-                if (!due) return;
-                due.forEach((level, i) => {
-                    // Rise quickly, fall slowly, like a VU meter
-                    const rising = level > lastTarget[i];
-                    lastTarget[i] = level;
-                    values[i].value = withTiming(level, {
-                        duration: rising ? RISE_MS : FALL_MS,
-                        easing: rising ? Easing.out(Easing.quad) : Easing.linear,
-                    });
-                });
+                while (queue.length > 0 && now - queue[0].at >= latencyMs) due = queue.shift()!.values;
+                // One hand-over per reading; the UI thread does the rest
+                if (due) targets.value = due;
             } catch {
                 // A missed read just skips a frame
             }
@@ -152,61 +204,71 @@ export function useTileBands(clips: ClipDetails[], enabled: boolean): { tiles: S
             if (timer) return;
             lastRead = Date.now();
             timer = setInterval(tick, POLL_MS);
+            frame.setActive(true);
         };
-        const stop = () => {
+        const stopReading = () => {
             if (timer) clearInterval(timer);
             timer = null;
         };
 
         // Music keeps playing in the background: don't draw what nobody sees
         if (AppState.currentState === 'active') start();
-        const sub = AppState.addEventListener('change', (state) => (state === 'active' ? start() : stop()));
+        const sub = AppState.addEventListener('change', (state) => {
+            if (state === 'active') {
+                start();
+            } else {
+                stopReading();
+                frame.setActive(false);
+            }
+        });
         return () => {
-            stop();
+            // The next run (paused, or a new song) decides about animating
+            stopReading();
             sub.remove();
         };
-    }, [enabled, player.isPlaying, isFocused, songKey, clips.map((c) => c.enabled).join(',')]);
+    }, [enabled, live, songKey, enabledKey]);
 
-    return { tiles, clock };
+    return { values, clock };
 }
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
-/** The row of bars across the bottom of one tile, drawn as one shape */
-export function TileBars({ tileWidth, tileHeight, bands, clock }: {
+/** The row of bars along the bottom of one tile, drawn as one shape */
+export function TileBars({ tileWidth, tileHeight, tile, values, clock }: {
     tileWidth: number;
     tileHeight: number;
-    bands: SharedValue<number>[];
+    tile: number; // which tile's bands to show
+    values: SharedValue<number[]>;
     clock: SharedValue<number>;
 }) {
-    // Edge to edge: as many ~3pt bars as fit, then stretched a touch so the
-    // row fills the tile's whole width exactly
-    // Thin bars edge to edge: as many ~3pt bars as fit, stretched a touch
-    // so the row fills the tile's width exactly
-    const count = Math.max(3, Math.min(MAX_BARS, Math.floor((tileWidth + BAR_GAP) / (BAR_WIDTH + BAR_GAP))));
-    const barWidth = (tileWidth - (count - 1) * BAR_GAP) / count;
-    const startX = 0;
+    // Always BARS_PER_TILE bars, whatever the tile's size: smaller tiles get
+    // narrower bars. The gap scales with them (4pt on a full-width tile).
+    const count = BARS_PER_TILE;
+    const gap = (tileWidth / count) * GAP_SHARE;
+    const barWidth = (tileWidth - (count - 1) * gap) / count;
     const maxHeight = Math.min(MAX_BAR_HEIGHT, Math.max(8, tileHeight * HEIGHT_SHARE));
     // The bars stand on the tile's bottom edge
     const baseY = tileHeight;
-    const [b0, b1, b2, b3, b4, b5, b6] = bands;
+    const offset = tile * BAND_COUNT;
 
     const animatedProps = useAnimatedProps(() => {
-        const levels = [b0.value, b1.value, b2.value, b3.value, b4.value, b5.value, b6.value];
+        const all = values.value;
         const t = clock.value;
         let d = '';
         for (let i = 0; i < count; i++) {
             // Where this bar falls across the 7 bands, bass to treble
-            const p = count === 1 ? 0 : (i / (count - 1)) * (BAND_COUNT - 1);
+            const p = (i / (count - 1)) * (BAND_COUNT - 1);
             const lo = Math.floor(p);
             const hi = Math.min(lo + 1, BAND_COUNT - 1);
-            const level = levels[lo] + (levels[hi] - levels[lo]) * (p - lo);
+            const a = all[offset + lo] ?? 0;
+            const b = all[offset + hi] ?? 0;
+            const level = a + (b - a) * (p - lo);
             // Each bar flickers at its own speed, only while it's up
             const flicker = 1 - SHIMMER + SHIMMER * (0.5 + 0.5 * Math.sin(t * (5 + (i % 7) * 1.3) + i * 2.1));
             const h = maxHeight * Math.min(1, level * flicker);
             // No sound: no bar at all (not even a dot)
             if (h < MIN_BAR_HEIGHT) continue;
-            const x = startX + i * (barWidth + BAR_GAP);
+            const x = i * (barWidth + gap);
             // Slightly rounded top corners; the bottom stands flat on the
             // tile's edge
             const r = Math.min(BAR_RADIUS, barWidth / 2, h / 2);

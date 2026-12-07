@@ -204,6 +204,19 @@ public class NativeAudioInterfaceModule: Module {
             self.tape?.trackLevels ?? []
         }
 
+        /// Turn each track's own 7-band meter on (while the album-art bars
+        /// are on screen) or off. Off by default, so it costs nothing when
+        /// nobody's looking.
+        Function("setTrackBandsEnabled") { (enabled: Bool) in
+            self.tape?.setTrackBandsEnabled(enabled)
+        }
+
+        /// Each loaded track's 7 bands, track after track, bass first (raw
+        /// envelope values, 0 = silent or muted). Empty while turned off.
+        Function("getTrackBands") { () -> [Double] in
+            self.tape?.trackBands ?? []
+        }
+
         /// Seconds between the engine rendering audio (when getLevels
         /// measures it) and it reaching your ears: the output route's latency
         /// (large on Bluetooth) plus one I/O buffer. The app delays the wave

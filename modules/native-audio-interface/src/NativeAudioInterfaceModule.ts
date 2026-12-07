@@ -24,6 +24,11 @@ declare class NativeAudioInterfaceModule extends NativeModule<NativeAudioInterfa
   // How loud each loaded track (layer) is right now, in load order (raw,
   // 0 = silent or muted). Synchronous. Only in builds made after it was added.
   getTrackLevels?(): number[];
+  // Each track's own 7 bands (flat: track after track, bass first), and the
+  // switch that turns that meter on while the bars are visible.
+  // Synchronous. Only in builds made after they were added.
+  getTrackBands?(): number[];
+  setTrackBandsEnabled?(enabled: boolean): void;
   getDominantColor(imageUri: string): Promise<string>;
   toggleTrack(index: number, enabled: boolean): Promise<void>;
   // Reel scrubbing (iOS only). rate is signed speed: 1 = normal forward, -1 = normal backward.
