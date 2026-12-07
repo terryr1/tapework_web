@@ -33,9 +33,10 @@ const SHARE_SECONDS = 0.08;
 // A layer this far below the loudest one rests at the bottom
 const SHARE_RANGE_DB = 30;
 // Bars: width and gap in points, and the most per tile
-// Bars across the whole album art (so 3 per tile in the 9-tile layout)
-const BARS_ACROSS_ART = 9;
-const BAR_GAP = 4;
+// Thin bars: width and gap in points, and the most per tile
+const BAR_WIDTH = 3;
+const BAR_GAP = 2;
+const MAX_BARS = 90;
 // Enough for a full-width tile on the largest iPhones
 
 // Tallest bar, as a share of the tile's height (capped in points)
@@ -46,9 +47,9 @@ const MIN_BAR_HEIGHT = 1;
 // A little independent flicker per bar, so neighbours sharing a band
 // don't move as one block (0 = none)
 const SHIMMER = 0.25;
-// The same see-through white as the selected song's highlight in the
-// artist page list (artist.tsx songRowCurrent)
-const BAR_COLOR = 'rgba(255,255,255,0.07)';
+// See-through white: the artist list's selected-song highlight (7%,
+// artist.tsx songRowCurrent) plus 5%
+const BAR_COLOR = 'rgba(255,255,255,0.12)';
 // Corner rounding at the top of each bar
 const BAR_RADIUS = 3;
 
@@ -172,10 +173,7 @@ export function useTileBands(clips: ClipDetails[], enabled: boolean): { tiles: S
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 /** The row of bars across the bottom of one tile, drawn as one shape */
-export function TileBars({ tileWidth, tileHeight, artWidth, bands, clock }: {
-    // The whole album art's width: bars are sized against it, so every
-    // tile's bars are the same width (BARS_ACROSS_ART across the full art)
-    artWidth: number;
+export function TileBars({ tileWidth, tileHeight, bands, clock }: {
     tileWidth: number;
     tileHeight: number;
     bands: SharedValue<number>[];
@@ -183,9 +181,9 @@ export function TileBars({ tileWidth, tileHeight, artWidth, bands, clock }: {
 }) {
     // Edge to edge: as many ~3pt bars as fit, then stretched a touch so the
     // row fills the tile's whole width exactly
-    // 9 across the whole art: a full-width tile has 9, a third-width tile
-    // (the 9-tile layout) has 3, a half-width tile ~4-5
-    const count = Math.max(1, Math.round((BARS_ACROSS_ART * tileWidth) / Math.max(artWidth, 1)));
+    // Thin bars edge to edge: as many ~3pt bars as fit, stretched a touch
+    // so the row fills the tile's width exactly
+    const count = Math.max(3, Math.min(MAX_BARS, Math.floor((tileWidth + BAR_GAP) / (BAR_WIDTH + BAR_GAP))));
     const barWidth = (tileWidth - (count - 1) * BAR_GAP) / count;
     const startX = 0;
     const maxHeight = Math.min(MAX_BAR_HEIGHT, Math.max(8, tileHeight * HEIGHT_SHARE));

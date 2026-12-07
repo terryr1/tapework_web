@@ -175,7 +175,7 @@ export default function MixtapeArt(props: Props) {
                         }}
                     />
                     {props.wave && (
-                        <TileBars tileWidth={drawWidth} tileHeight={drawWidth} artWidth={drawWidth} bands={tileBands[0]} clock={clock} />
+                        <TileBars tileWidth={drawWidth} tileHeight={drawWidth} bands={tileBands[0]} clock={clock} />
                     )}
                 </TouchableOpacity>
             </View>
@@ -222,7 +222,6 @@ export default function MixtapeArt(props: Props) {
                                 <TileBars
                                     tileWidth={width - padding * 2}
                                     tileHeight={height - padding * 2}
-                                    artWidth={drawWidth}
                                     bands={tileBands[index]}
                                     clock={clock}
                                 />
