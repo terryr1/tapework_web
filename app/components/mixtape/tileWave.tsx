@@ -35,8 +35,9 @@ const SHARE_RANGE_DB = 30;
 // Bars: width and gap in points, and the most per tile
 const BAR_WIDTH = 3;
 const BAR_GAP = 2;
-const MAX_BARS = 40;
-// Space between the bars and the tile's edges
+// Enough for a full-width tile on the largest iPhones
+const MAX_BARS = 90;
+// Space between the bars and the tile's bottom edge
 const INSET = 6;
 // Tallest bar, as a share of the tile's height (capped in points)
 const HEIGHT_SHARE = 0.22;
@@ -174,11 +175,11 @@ export function TileBars({ tileWidth, tileHeight, bands, clock }: {
     bands: SharedValue<number>[];
     clock: SharedValue<number>;
 }) {
-    const usable = Math.max(0, tileWidth - INSET * 2);
-    const count = Math.max(3, Math.min(MAX_BARS, Math.floor((usable + BAR_GAP) / (BAR_WIDTH + BAR_GAP))));
-    // Centre the row in the tile
-    const rowWidth = count * BAR_WIDTH + (count - 1) * BAR_GAP;
-    const startX = (tileWidth - rowWidth) / 2;
+    // Edge to edge: as many ~3pt bars as fit, then stretched a touch so the
+    // row fills the tile's whole width exactly
+    const count = Math.max(3, Math.min(MAX_BARS, Math.floor((tileWidth + BAR_GAP) / (BAR_WIDTH + BAR_GAP))));
+    const barWidth = (tileWidth - (count - 1) * BAR_GAP) / count;
+    const startX = 0;
     const maxHeight = Math.min(MAX_BAR_HEIGHT, Math.max(8, tileHeight * HEIGHT_SHARE));
     const baseY = tileHeight - INSET;
     const [b0, b1, b2, b3, b4, b5, b6] = bands;
@@ -198,8 +199,8 @@ export function TileBars({ tileWidth, tileHeight, bands, clock }: {
             const h = maxHeight * Math.min(1, level * flicker);
             // No sound: no bar at all (not even a dot)
             if (h < MIN_BAR_HEIGHT) continue;
-            const x = startX + i * (BAR_WIDTH + BAR_GAP);
-            d += `M${x.toFixed(1)} ${baseY.toFixed(1)}h${BAR_WIDTH}v${(-h).toFixed(1)}h${-BAR_WIDTH}Z`;
+            const x = startX + i * (barWidth + BAR_GAP);
+            d += `M${x.toFixed(2)} ${baseY.toFixed(1)}h${barWidth.toFixed(2)}v${(-h).toFixed(1)}h${(-barWidth).toFixed(2)}Z`;
         }
         // An empty shape when every bar is silent
         return { d: d || 'M0 0' };
