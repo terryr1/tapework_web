@@ -4,18 +4,9 @@ import { useSegments } from 'expo-router';
 import { createContext, useContext } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { PillWave, WAVE_MAX_HEIGHT } from './tabWave';
-
-// The floating bar
+// The row of tab icons, floating with no background
 const PILL_HEIGHT = 60;
-// A faint white panel, the same as the highlight behind the current song in
-// the artist page list (artist.tsx `songRowCurrent`)
-const BAR_COLOR = 'rgba(255,255,255,0.07)';
-// Corner radius (the album art uses 5)
-const PILL_RADIUS = 20;
 const PILL_PADDING = 8;
-// Room around the bar for the wave's crests
-const WAVE_MARGIN = WAVE_MAX_HEIGHT + 2;
 
 // The pill's top sits where the top of a standard iOS tab bar would be: a
 // 49pt row above the home indicator. Never closer to the bottom than
@@ -81,9 +72,9 @@ const TAB_ICONS: Record<string, TabIcon> = {
 };
 
 /**
- * Floating faint white bar near the bottom of the screen, lined up with the
- * album art, whose top and bottom edges move with the music. White icons:
- * filled for the selected tab, outline for the others.
+ * A floating row of tab icons near the bottom of the screen, lined up with
+ * the album art, with no background. White icons: filled for the selected
+ * tab, outline for the others.
  */
 export function TapeTabBar({ state, navigation }: BottomTabBarProps) {
     const insets = useSafeAreaInsets();
@@ -100,14 +91,8 @@ export function TapeTabBar({ state, navigation }: BottomTabBarProps) {
                 bottom: pillBottom(insets.bottom),
             }]}
         >
-            {/* The bar itself, its edges moving with the music */}
-            <PillWave
-                width={pillWidth}
-                height={PILL_HEIGHT}
-                radius={PILL_RADIUS}
-                margin={WAVE_MARGIN}
-                color={BAR_COLOR}
-            />
+            {/* No background: just the icons. (The faint panel with the
+                music wave on its edges was tabWave.tsx's PillWave.) */}
             {state.routes.map((route, index) => {
                 const tab = TAB_ICONS[route.name];
                 if (!tab) return null;
