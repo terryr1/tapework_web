@@ -14,7 +14,7 @@ const ART_IMAGE_PROPS = {
 const TILE_BACKGROUND = '#1a1a1a';
 import { useAccentColor } from '../ColorContext';
 import { ClipDetails } from './mixtape';
-import { TileWave, useTileBands } from './tileWave';
+import { TileBars, useTileBands } from './tileWave';
 
 type Props = {
     clipDetailsList: ClipDetails[];
@@ -162,10 +162,6 @@ export default function MixtapeArt(props: Props) {
     if (props.clipDetailsList.length === 1) {
         return (
             <View style={[styles.container, props.style]}>
-                {/* Behind the art, so only the crests outside its edges show */}
-                {props.wave && (
-                    <TileWave left={0} top={0} width={drawWidth} height={drawWidth} radius={5} bands={tileBands[0]} />
-                )}
                 <TouchableOpacity onPress={() => props.onArtClick[0]()}>
                     <Image
                         source={{ uri: props.clipDetailsList[0].artUri }}
@@ -178,6 +174,7 @@ export default function MixtapeArt(props: Props) {
                             opacity: props.clipDetailsList[0].enabled ? 1 : .25
                         }}
                     />
+                    {props.wave && <TileBars tileHeight={drawWidth} bands={tileBands[0]} />}
                 </TouchableOpacity>
             </View>
         );
@@ -187,25 +184,6 @@ export default function MixtapeArt(props: Props) {
     return (
         <View style={[styles.container, props.style]}>
             <View style={[styles.gridContainer, { width: drawWidth, height: drawWidth, }]}>
-                {/* Every tile's wave first, behind all the art, so only the
-                    crests pushing out of each tile's edges show */}
-                {props.wave && props.clipDetailsList.map((_, index) => {
-                    const pos = layout.positions[index];
-                    if (!pos || index >= tileBands.length) return null;
-                    const width = cellSize * (pos.colSpan || 1);
-                    const height = cellSize * (pos.rowSpan || 1);
-                    return (
-                        <TileWave
-                            key={`wave-${index}`}
-                            left={pos.col * cellSize + padding}
-                            top={pos.row * cellSize + padding}
-                            width={width - padding * 2}
-                            height={height - padding * 2}
-                            radius={5}
-                            bands={tileBands[index]}
-                        />
-                    );
-                })}
                 {props.clipDetailsList.map((clip, index) => {
                     const pos = layout.positions[index];
                     const width = cellSize * (pos.colSpan || 1);
@@ -238,6 +216,9 @@ export default function MixtapeArt(props: Props) {
                                     }}
                                 />
                             </TouchableOpacity>
+                            {props.wave && index < tileBands.length && (
+                                <TileBars tileHeight={height - padding * 2} bands={tileBands[index]} />
+                            )}
                         </View>
                     );
                 })}
@@ -258,8 +239,7 @@ const styles = StyleSheet.create({
     },
     gridContainer: {
         position: 'relative',
-        // Visible, so the tiles' waves can push out past the art's edges
-        overflow: 'visible',
+        overflow: 'hidden',
         borderRadius: 0,
         // Shows through as padding between images
     },

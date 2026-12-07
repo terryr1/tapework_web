@@ -1,23 +1,21 @@
 import { NativeAudioInterfaceModule } from '@/modules/native-audio-interface';
 import { useIsFocused } from '@react-navigation/native';
 import { useEffect } from 'react';
-import { AppState, Dimensions } from 'react-native';
-import { Easing, SharedValue, useSharedValue, withTiming } from 'react-native-reanimated';
+import { AppState, StyleSheet, View } from 'react-native';
+import Animated, { Easing, SharedValue, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { getLoadedSongKey } from '../../api/mediaCache';
 import { useGlobalAudioPlayer } from '../AudioPlayerContext';
-import { freshMemory, toHeights, WAVE_MAX_HEIGHT, WAVE_TIMING, WaveOutline } from '../tabWave';
+import { freshMemory, toHeights, WAVE_MAX_HEIGHT, WAVE_TIMING } from '../tabWave';
 import { ClipDetails } from './mixtape';
 
 /**
- * The bottom bar's wave, on each album-art tile: the same outline, crests,
- * timing and faint white fill (tabWave.tsx), pushing out of the tile's top
- * and bottom edges.
+ * Spotify-style bouncing bars on each album-art tile (TileBars).
  *
- * The crests follow the song's bass, mid and treble, as the bar's did. Each
- * tile's wave is scaled by how loud its own layer is right now compared
- * with the loudest layer (the engine meters every layer before mixing,
- * getTrackLevels), so a quiet layer's wave stays small and a muted one flat.
- * With one layer, it's exactly the bar's wave.
+ * The three bars follow the song's bass, mid and treble, with the same
+ * timing as the old tab-bar wave (tabWave.tsx). Each tile's bars are scaled
+ * by how loud its own layer is right now compared with the loudest layer
+ * (the engine meters every layer before mixing, getTrackLevels), so a quiet
+ * layer's bars stay low and a muted one's rest at the bottom.
  *
  * Cost: one reading 60 times a second, only while music plays, the screen
  * is in view and the app is open; drawing runs on the UI thread.
@@ -26,13 +24,6 @@ import { ClipDetails } from './mixtape';
 // The most tiles the art shows (mixtapeArt's 9-tile layout)
 const MAX_TILES = 9;
 const BAND_COUNT = 7;
-// The bar's fill was white at 7%, but on the bar the whole panel showed.
-// Here only the crests outside the art show, over the blurred art behind
-// the player, so 7% was nearly invisible: a stronger white.
-export const TILE_WAVE_COLOR = 'rgba(255,255,255,0.3)';
-// The bar's flat top edge on this phone (85% of the screen, 20pt corners),
-// so a tile that size gets the wave at exactly the bar's size
-const BAR_STRAIGHT_EDGE = Dimensions.get('window').width * 0.85 - 2 * 20;
 // Layer loudness: how quickly a layer's share follows changes
 const SHARE_SECONDS = 0.08;
 // A layer this far below the loudest one has a flat wave
@@ -155,33 +146,48 @@ export function useTileBands(clips: ClipDetails[], enabled: boolean): SharedValu
 }
 
 /**
- * The bar's wave around one tile. Drawn behind the tile's image, so only
- * the crests pushing out of its top and bottom edges show.
+ * Spotify-style "now playing" bars in a tile's corner: three small white
+ * bars bouncing with the music (bass, mid, treble), sized by this tile's
+ * own layer, so a muted or quiet layer's bars sit low.
  */
-export function TileWave({ left, top, width, height, radius, bands }: {
-    left: number;
-    top: number;
-    width: number;
-    height: number;
-    radius: number;
-    bands: SharedValue<number>[];
-}) {
-    // Crests shortened to fit a narrower tile (the bar's full set of crests
-    // spans the bar's edge), but always the bar's full height: shrinking the
-    // height too left crests ~4pt tall that couldn't be seen
-    const scale = Math.max(0.3, (width - 2 * radius) / BAR_STRAIGHT_EDGE);
-    const margin = WAVE_MAX_HEIGHT + 2;
+export function TileBars({ tileHeight, bands }: { tileHeight: number; bands: SharedValue<number>[] }) {
+    // Scaled to the tile: ~16pt on the feed's art, smaller on small art
+    const maxHeight = Math.min(16, Math.max(8, tileHeight * 0.1));
+    const minHeight = Math.max(2, maxHeight * 0.2);
+    const barWidth = Math.max(2, Math.round(maxHeight * 0.22));
+    const inset = Math.max(4, Math.round(maxHeight * 0.5));
     return (
-        <WaveOutline
-            width={width}
-            height={height}
-            radius={radius}
-            margin={margin}
-            color={TILE_WAVE_COLOR}
-            bands={bands}
-            scale={scale}
-            // WaveOutline draws at (-margin, -margin) inside its parent
-            position={{ left, top }}
-        />
+        <View
+            pointerEvents="none"
+            style={[styles.bars, { left: inset, bottom: inset, height: maxHeight, gap: barWidth * 0.7 }]}
+        >
+            {[2, 3, 4].map((band) => (
+                <Bar key={band} value={bands[band]} width={barWidth} min={minHeight} max={maxHeight} />
+            ))}
+        </View>
     );
 }
+
+function Bar({ value, width, min, max }: { value: SharedValue<number>; width: number; min: number; max: number }) {
+    const style = useAnimatedStyle(() => ({
+        // value is a crest height, 0..WAVE_MAX_HEIGHT
+        height: min + (max - min) * Math.min(1, value.value / WAVE_MAX_HEIGHT),
+    }));
+    return <Animated.View style={[styles.bar, { width, borderRadius: width / 2 }, style]} />;
+}
+
+const styles = StyleSheet.create({
+    bars: {
+        position: 'absolute',
+        flexDirection: 'row',
+        alignItems: 'flex-end',
+        // Readable on light art too
+        shadowColor: '#000',
+        shadowOpacity: 0.5,
+        shadowRadius: 3,
+        shadowOffset: { width: 0, height: 0 },
+    },
+    bar: {
+        backgroundColor: '#fff',
+    },
+});
