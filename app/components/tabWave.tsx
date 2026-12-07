@@ -217,9 +217,12 @@ export const WAVE_TIMING = { POLL_MS, RISE_MS, FALL_MS, LATENCY_CHECK_MS, MAX_LA
  * at scale 1). `scale` shrinks or grows the crests' length and height
  * together, so a smaller shape (an album-art tile) shows the same wave.
  */
-export function WaveOutline({ width, height, radius, margin, defs, mask, color = PILL_COLOR, bands, scale = 1, position }: Props & {
+export function WaveOutline({ width, height, radius, margin, defs, mask, color = PILL_COLOR, bands, scale = 1, heightScale = 1, position }: Props & {
     bands: SharedValue<number>[];
+    // Crest length (1 = the bar's 60pt crests)
     scale?: number;
+    // Crest height (1 = the bar's, up to WAVE_MAX_HEIGHT)
+    heightScale?: number;
     // Where the shape's top-left sits in its parent (default 0, 0)
     position?: { left: number; top: number };
 }) {
@@ -230,7 +233,7 @@ export function WaveOutline({ width, height, radius, margin, defs, mask, color =
     const animatedProps = useAnimatedProps(() => {
         // The 7 crest heights, as the original fed them:
         // [0, 0, bass, mid, treble, 0, 0]
-        const crests = [b0.value, b1.value, b2.value, b3.value, b4.value, b5.value, b6.value].map((v) => v * scale);
+        const crests = [b0.value, b1.value, b2.value, b3.value, b4.value, b5.value, b6.value].map((v) => v * heightScale);
         const r = Math.min(radius, width / 2, height / 2);
         const straightX = width - 2 * r;
         const straightY = height - 2 * r;

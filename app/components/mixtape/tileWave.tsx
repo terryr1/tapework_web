@@ -26,13 +26,17 @@ import { ClipDetails } from './mixtape';
 // The most tiles the art shows (mixtapeArt's 9-tile layout)
 const MAX_TILES = 9;
 const BAND_COUNT = 7;
-// The bar's fill: a faint white panel (tabBar.tsx)
-export const TILE_WAVE_COLOR = 'rgba(255,255,255,0.07)';
+// The bar's fill was white at 7%, but on the bar the whole panel showed.
+// Here only the crests outside the art show, over the blurred art behind
+// the player, so 7% was nearly invisible: a stronger white.
+export const TILE_WAVE_COLOR = 'rgba(255,255,255,0.3)';
 // The bar's flat top edge on this phone (85% of the screen, 20pt corners),
 // so a tile that size gets the wave at exactly the bar's size
 const BAR_STRAIGHT_EDGE = Dimensions.get('window').width * 0.85 - 2 * 20;
 // Layer loudness: how quickly a layer's share follows changes
 const SHARE_SECONDS = 0.08;
+// A layer this far below the loudest one has a flat wave
+const SHARE_RANGE_DB = 30;
 
 /**
  * Seven crest heights per tile (in points at scale 1), following the music
@@ -97,7 +101,16 @@ export function useTileBands(clips: ClipDetails[], enabled: boolean): SharedValu
                     const track = trackOfTile[t] ?? -1;
                     let target = 0;
                     if (track >= 0) {
-                        if (raw) target = track < raw.length ? Math.min(1, raw[track] / loudest) : 0;
+                        if (raw) {
+                            // In decibels below the loudest layer: 0 dB = full
+                            // wave, SHARE_RANGE_DB or more below = flat. (A plain
+                            // ratio halved the wave of a layer only 6 dB quieter.)
+                            const level = track < raw.length ? raw[track] : 0;
+                            const below = 20 * Math.log10(Math.max(level, 1e-6) / loudest);
+                            target = Math.min(1, Math.max(0, 1 + below / SHARE_RANGE_DB));
+                        } else {
+                            target = clips[t]?.enabled ? 1 : 0;
+                        }
                         else target = clips[t]?.enabled ? 1 : 0;
                     }
                     share[t] += (target - share[t]) * k;
@@ -154,10 +167,11 @@ export function TileWave({ left, top, width, height, radius, bands }: {
     radius: number;
     bands: SharedValue<number>[];
 }) {
-    // Same size as the bar's wave on a bar-sized tile; smaller tiles get a
-    // proportionally smaller wave
+    // Crests shortened to fit a narrower tile (the bar's full set of crests
+    // spans the bar's edge), but always the bar's full height: shrinking the
+    // height too left crests ~4pt tall that couldn't be seen
     const scale = Math.max(0.3, (width - 2 * radius) / BAR_STRAIGHT_EDGE);
-    const margin = WAVE_MAX_HEIGHT * scale + 2;
+    const margin = WAVE_MAX_HEIGHT + 2;
     return (
         <WaveOutline
             width={width}
