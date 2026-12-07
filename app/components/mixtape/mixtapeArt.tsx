@@ -14,7 +14,7 @@ const ART_IMAGE_PROPS = {
 const TILE_BACKGROUND = '#1a1a1a';
 import { useAccentColor } from '../ColorContext';
 import { ClipDetails } from './mixtape';
-import { TileGlow, useTileLevels } from './tileWave';
+import { TileRing, useTileRings } from './tileWave';
 
 type Props = {
     clipDetailsList: ClipDetails[];
@@ -156,7 +156,7 @@ export default function MixtapeArt(props: Props) {
     const cellSize = drawWidth / Math.max(layout.rows, layout.cols);
     const padding = 3; // Padding between images
     const { accentColor } = useAccentColor();
-    const tileLevels = useTileLevels(props.clipDetailsList, !!props.wave);
+    const { levels: tileLevels, bands: songBands } = useTileRings(props.clipDetailsList, !!props.wave);
 
     // Single image - use original simple layout
     if (props.clipDetailsList.length === 1) {
@@ -174,7 +174,9 @@ export default function MixtapeArt(props: Props) {
                             opacity: props.clipDetailsList[0].enabled ? 1 : .25
                         }}
                     />
-                    {props.wave && <TileGlow level={tileLevels[0]} />}
+                    {props.wave && (
+                        <TileRing width={drawWidth} height={drawWidth} level={tileLevels[0]} bands={songBands} />
+                    )}
                 </TouchableOpacity>
             </View>
         );
@@ -216,7 +218,14 @@ export default function MixtapeArt(props: Props) {
                                     }}
                                 />
                             </TouchableOpacity>
-                            {props.wave && index < tileLevels.length && <TileGlow level={tileLevels[index]} />}
+                            {props.wave && index < tileLevels.length && (
+                                <TileRing
+                                    width={width - padding * 2}
+                                    height={height - padding * 2}
+                                    level={tileLevels[index]}
+                                    bands={songBands}
+                                />
+                            )}
                         </View>
                     );
                 })}

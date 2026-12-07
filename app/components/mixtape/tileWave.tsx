@@ -1,51 +1,64 @@
 import { NativeAudioInterfaceModule } from '@/modules/native-audio-interface';
 import { useIsFocused } from '@react-navigation/native';
 import { useEffect } from 'react';
-import { AppState, StyleSheet, View } from 'react-native';
-import Animated, { Easing, SharedValue, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { AppState, View } from 'react-native';
+import Animated, { Easing, SharedValue, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
+import Svg, { Path } from 'react-native-svg';
 import { getLoadedSongKey } from '../../api/mediaCache';
 import { useGlobalAudioPlayer } from '../AudioPlayerContext';
 import { freshMemory, toLevels, WAVE_TIMING } from '../tabWave';
 import { ClipDetails } from './mixtape';
 
 /**
- * An inner edge glow on each album-art tile, driven by that tile's own
- * layer: the audio engine measures every layer's loudness (RMS envelope)
- * before mixing them (getTrackLevels). Loud moments light the tile's edge,
- * silence leaves no glow, and a muted layer's tile stays dark.
+ * A Trap Nation-style ring on each album-art tile, pointing inward: a white
+ * band along the tile's inside edge whose inner outline swells with the
+ * music, with fainter white copies reaching a little further in on loud hits.
+ * Quiet: a thin white line. Silence: nothing.
  *
- * Each layer is measured against its own recent peak (in decibels), so a
- * quiet guitar still glows on its own hits instead of being drowned out by
- * a loud drum layer.
+ * Shape: the song's 7 frequency bands (the engine measures the mix) run
+ * around the tile, mirrored left and right, bass at the top and treble at
+ * the bottom. Size: the tile's own layer (the engine meters every layer
+ * before mixing, getTrackLevels), against its own recent peak, so each
+ * tile swells with its layer and a muted tile shows nothing.
  *
  * Cost: one reading 60 times a second, only while music plays, the screen
- * is in view and the app is open. Each tile animates one opacity on the UI
- * thread; the glow itself is a few still borders.
+ * is in view and the app is open. Each tile redraws a few outlines on the
+ * UI thread.
  */
 
 // The most tiles the art shows (mixtapeArt's 9-tile layout)
 const MAX_TILES = 9;
 const BAND_COUNT = 7;
-// Per-layer loudness scaling (like the old tab-bar wave's, per layer)
-const RANGE_DB = 30; // this far below the layer's recent peak = no glow
+// Per-layer loudness, against the layer's own recent peak
+const RANGE_DB = 30;
 const PEAK_FALL_DB_PER_SEC = 6;
 const MIN_PEAK_DB = -50;
 const AVERAGE_SECONDS = 0.4;
-const STEADY_SHARE = 0.55; // how much of the plain level shows
-const BEAT_BOOST = 1.2; // how strongly a jump above average flares
-// Glow: rise fast on hits, fade a little slower than the bars did
-const RISE_MS = 30;
-const FALL_MS = 260;
-// The glow's layers, outside in: [width, opacity] at full loudness.
-// Stacked, they fade from a bright 2pt line at the edge to nothing ~12pt in.
-const GLOW_LAYERS: [number, number][] = [
-    [12, 0.06],
-    [7, 0.12],
-    [4, 0.22],
-    [2, 0.7],
-];
-const GLOW_COLOR = '255,255,255';
+const STEADY_SHARE = 0.55;
+const BEAT_BOOST = 1.2;
+const RISE_MS = 25;
+const FALL_MS = 220;
+// Ring: the thin line at the edge while it plays, and how far the music
+// can push it in (share of the tile's smaller side, capped in points)
+const BASE_WIDTH = 2;
+const SWELL_SHARE = 0.14;
+const MAX_SWELL = 28;
+// How much the frequency shape shows in the outline (0 = even all round)
+const SHAPE_SHARE = 0.75;
+// Points around the outline (more = smoother)
+const POINTS = 96;
 const RADIUS = 5;
+// See-through white copies behind the solid white band, deepest (and
+// faintest) first: each reaches further in and is turned a little around
+// the tile, like Trap Nation's fringe, but all white
+const ECHOES = [
+    { color: 'rgba(255,255,255,0.08)', reach: 1.5, turn: 0.012 },
+    { color: 'rgba(255,255,255,0.12)', reach: 1.38, turn: 0.009 },
+    { color: 'rgba(255,255,255,0.18)', reach: 1.27, turn: 0.006 },
+    { color: 'rgba(255,255,255,0.26)', reach: 1.18, turn: 0.004 },
+    { color: 'rgba(255,255,255,0.36)', reach: 1.1, turn: 0.002 },
+];
+const RING_COLOR = '#fff';
 
 type Memory = { peakDb: number[]; average: number[] };
 
@@ -61,14 +74,15 @@ const toLevel = (raw: number, memory: Memory, i: number, dt: number) => {
 };
 
 /**
- * One glow level (0..1) per tile, following its layer while music plays and
- * fading to 0 when it stops.
+ * Per tile: its layer's level (0..1) and the song's 7 band levels (0..1),
+ * following the music while it plays and easing to 0 when it stops.
  */
-export function useTileLevels(clips: ClipDetails[], enabled: boolean): SharedValue<number>[] {
+export function useTileRings(clips: ClipDetails[], enabled: boolean): { levels: SharedValue<number>[]; bands: SharedValue<number>[] } {
     const player = useGlobalAudioPlayer();
     const isFocused = useIsFocused();
-    // Fixed count, so hooks run in the same order every render
+    // Fixed counts, so hooks run in the same order every render
     const levels = Array.from({ length: MAX_TILES }, () => useSharedValue(0));
+    const bands = Array.from({ length: BAND_COUNT }, () => useSharedValue(0));
 
     // Which engine track each tile plays: the player loads only clips with
     // audio, in this order (see the player controls' loadSong)
@@ -83,8 +97,9 @@ export function useTileLevels(clips: ClipDetails[], enabled: boolean): SharedVal
         if (!enabled) return;
         const getTrackLevels = NativeAudioInterfaceModule.getTrackLevels;
         const getLevels = NativeAudioInterfaceModule.getLevels;
-        if (!player.isPlaying || !isFocused || (!getTrackLevels && !getLevels)) {
-            levels.forEach((v) => { v.value = withTiming(0, { duration: 250, easing: Easing.linear }); });
+        const all = [...levels, ...bands];
+        if (!player.isPlaying || !isFocused || !getLevels) {
+            all.forEach((v) => { v.value = withTiming(0, { duration: 250, easing: Easing.linear }); });
             return;
         }
 
@@ -94,12 +109,12 @@ export function useTileLevels(clips: ClipDetails[], enabled: boolean): SharedVal
             average: new Array(MAX_TILES).fill(0),
         };
         const mixMemory = freshMemory();
-        const lastTarget = new Array(MAX_TILES).fill(0);
+        const lastTarget = new Array(all.length).fill(0);
         const getOutputLatency = NativeAudioInterfaceModule.getOutputLatency;
         let latencyMs = 0;
         let latencyCheckedAt = 0;
-        // Readings wait out the output latency (Bluetooth), so the glow
-        // lands with what you hear
+        // Readings wait out the output latency (Bluetooth), so the rings
+        // move with what you hear
         const queue: { at: number; values: number[] }[] = [];
         let lastRead = Date.now();
         let timer: ReturnType<typeof setInterval> | null = null;
@@ -113,32 +128,33 @@ export function useTileLevels(clips: ClipDetails[], enabled: boolean): SharedVal
                     latencyCheckedAt = now;
                     latencyMs = Math.min(Math.max((getOutputLatency() ?? 0) * 1000, 0), MAX_LATENCY_MS);
                 }
-                // Another screen's song is in the player: no glow here
+                // Another screen's song is in the player: nothing here
                 const ours = getLoadedSongKey() === songKey;
-                let values: number[];
+                const mix = ours ? toLevels(getLevels() ?? [], mixMemory, dt) : new Array(BAND_COUNT).fill(0);
+                let tileValues: number[];
                 if (!ours) {
-                    values = new Array(MAX_TILES).fill(0);
+                    tileValues = new Array(MAX_TILES).fill(0);
                 } else if (getTrackLevels) {
                     const raw = getTrackLevels() ?? [];
-                    values = Array.from({ length: MAX_TILES }, (_, t) => {
+                    tileValues = Array.from({ length: MAX_TILES }, (_, t) => {
                         const track = trackOfTile[t] ?? -1;
                         return track >= 0 && track < raw.length ? toLevel(raw[track], memory, t, dt) : 0;
                     });
                 } else {
                     // Builds without the per-layer meter: every unmuted tile
-                    // glows with the whole song
-                    const bands = toLevels(getLevels?.() ?? [], mixMemory, dt);
-                    const mix = bands.reduce((a, b) => a + b, 0) / BAND_COUNT;
-                    values = Array.from({ length: MAX_TILES }, (_, t) => (clips[t]?.enabled && (trackOfTile[t] ?? -1) >= 0 ? mix : 0));
+                    // follows the whole song
+                    const average = mix.reduce((a, b) => a + b, 0) / BAND_COUNT;
+                    tileValues = Array.from({ length: MAX_TILES }, (_, t) =>
+                        clips[t]?.enabled && (trackOfTile[t] ?? -1) >= 0 ? average : 0);
                 }
-                queue.push({ at: now, values });
+                queue.push({ at: now, values: [...tileValues, ...mix] });
                 let due: number[] | null = null;
                 while (queue.length > 0 && now - queue[0].at >= latencyMs) due = queue.shift()!.values;
                 if (!due) return;
                 due.forEach((value, i) => {
                     const rising = value > lastTarget[i];
                     lastTarget[i] = value;
-                    levels[i].value = withTiming(value, {
+                    all[i].value = withTiming(value, {
                         duration: rising ? RISE_MS : FALL_MS,
                         easing: rising ? Easing.out(Easing.quad) : Easing.linear,
                     });
@@ -166,27 +182,120 @@ export function useTileLevels(clips: ClipDetails[], enabled: boolean): SharedVal
         };
     }, [enabled, player.isPlaying, isFocused, songKey, enabledKey]);
 
-    return levels;
+    return { levels, bands };
+}
+
+const AnimatedPath = Animated.createAnimatedComponent(Path);
+
+/**
+ * One outline of the ring: the tile's edge, plus an inner edge pushed in
+ * by the music (`reach` scales the push, `turn` rotates the shape around
+ * the tile), filled between the two.
+ */
+function RingLayer({ width, height, level, bands, color, reach, turn, maxSwell }: {
+    width: number;
+    height: number;
+    level: SharedValue<number>;
+    bands: SharedValue<number>[];
+    color: string;
+    reach: number;
+    turn: number;
+    maxSwell: number;
+}) {
+    const [b0, b1, b2, b3, b4, b5, b6] = bands;
+    const animatedProps = useAnimatedProps(() => {
+        const l = level.value;
+        // Silence: no ring at all
+        if (l < 0.02) return { d: 'M0 0' };
+        const spectrum = [b0.value, b1.value, b2.value, b3.value, b4.value, b5.value, b6.value];
+        const w = width;
+        const h = height;
+        const cx = w / 2;
+        const cy = h / 2;
+        const perimeter = 2 * (w + h);
+
+        // Outer edge: the tile's rounded rectangle, clockwise
+        const r = Math.min(RADIUS, w / 2, h / 2);
+        let d = `M${r} 0H${w - r}Q${w} 0 ${w} ${r}V${h - r}Q${w} ${h} ${w - r} ${h}H${r}Q0 ${h} 0 ${h - r}V${r}Q0 0 ${r} 0Z`;
+
+        // Inner edge: walk the perimeter from the top centre, pushing each
+        // point toward the centre by the music
+        for (let i = 0; i <= POINTS; i++) {
+            const u = i / POINTS;
+            // Distance along the edge from the top centre, clockwise
+            let s = (((u + turn) % 1) * perimeter + w / 2) % perimeter;
+            let x: number, y: number;
+            if (s < w) { x = s; y = 0; }
+            else if ((s -= w) < h) { x = w; y = s; }
+            else if ((s -= h) < w) { x = w - s; y = h; }
+            else { s -= w; x = 0; y = h - s; }
+
+            // Mirrored: 0 at the top centre, 1 at the bottom centre
+            const m = u < 0.5 ? u * 2 : (1 - u) * 2;
+            // Smoothly between bands, bass at the top to treble at the bottom
+            const p = m * (BAND_COUNT - 1);
+            const lo = Math.floor(p);
+            const hi = Math.min(lo + 1, BAND_COUNT - 1);
+            const f = p - lo;
+            const ease = (1 - Math.cos(f * Math.PI)) / 2;
+            const band = spectrum[lo] + (spectrum[hi] - spectrum[lo]) * ease;
+
+            const shape = 1 - SHAPE_SHARE + SHAPE_SHARE * band;
+            const depth = (BASE_WIDTH + maxSwell * l * shape) * reach;
+
+            // Toward the centre, so the inner outline stays smooth at corners
+            const dx = cx - x;
+            const dy = cy - y;
+            const len = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+            const px = x + (dx / len) * depth;
+            const py = y + (dy / len) * depth;
+            d += `${i === 0 ? 'M' : 'L'}${px.toFixed(1)} ${py.toFixed(1)}`;
+        }
+        return { d: d + 'Z' };
+    });
+
+    return <AnimatedPath animatedProps={animatedProps} fill={color} fillRule="evenodd" />;
 }
 
 /**
- * The glow around the inside edge of one tile. Fills the tile; taps pass
- * through to it (tapping a tile mutes its layer).
+ * The ring on one tile: the faint white copies first (behind), the solid
+ * white band on top. Fills the tile; taps pass through to it (tapping a tile mutes its
+ * layer).
  */
-export function TileGlow({ level }: { level: SharedValue<number> }) {
-    const style = useAnimatedStyle(() => ({ opacity: level.value }));
+export function TileRing({ width, height, level, bands }: {
+    width: number;
+    height: number;
+    level: SharedValue<number>;
+    bands: SharedValue<number>[];
+}) {
+    const maxSwell = Math.min(MAX_SWELL, Math.min(width, height) * SWELL_SHARE);
     return (
-        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, style]}>
-            {GLOW_LAYERS.map(([width, opacity]) => (
-                <View
-                    key={width}
-                    style={[StyleSheet.absoluteFill, {
-                        borderRadius: RADIUS,
-                        borderWidth: width,
-                        borderColor: `rgba(${GLOW_COLOR},${opacity})`,
-                    }]}
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width, height }}>
+            <Svg width={width} height={height}>
+                {ECHOES.map((echo) => (
+                    <RingLayer
+                        key={echo.color}
+                        width={width}
+                        height={height}
+                        level={level}
+                        bands={bands}
+                        color={echo.color}
+                        reach={echo.reach}
+                        turn={echo.turn}
+                        maxSwell={maxSwell}
+                    />
+                ))}
+                <RingLayer
+                    width={width}
+                    height={height}
+                    level={level}
+                    bands={bands}
+                    color={RING_COLOR}
+                    reach={1}
+                    turn={0}
+                    maxSwell={maxSwell}
                 />
-            ))}
-        </Animated.View>
+            </Svg>
+        </View>
     );
 }
