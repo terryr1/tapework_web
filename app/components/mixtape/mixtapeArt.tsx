@@ -14,7 +14,7 @@ const ART_IMAGE_PROPS = {
 const TILE_BACKGROUND = '#1a1a1a';
 import { useAccentColor } from '../ColorContext';
 import { ClipDetails } from './mixtape';
-import { TileRing, useTileRings } from './tileWave';
+import { TileBars, useTileBands } from './tileWave';
 
 type Props = {
     clipDetailsList: ClipDetails[];
@@ -156,7 +156,7 @@ export default function MixtapeArt(props: Props) {
     const cellSize = drawWidth / Math.max(layout.rows, layout.cols);
     const padding = 3; // Padding between images
     const { accentColor } = useAccentColor();
-    const { levels: tileLevels, bands: songBands } = useTileRings(props.clipDetailsList, !!props.wave);
+    const { tiles: tileBands, clock } = useTileBands(props.clipDetailsList, !!props.wave);
 
     // Single image - use original simple layout
     if (props.clipDetailsList.length === 1) {
@@ -175,7 +175,7 @@ export default function MixtapeArt(props: Props) {
                         }}
                     />
                     {props.wave && (
-                        <TileRing width={drawWidth} height={drawWidth} level={tileLevels[0]} bands={songBands} />
+                        <TileBars tileWidth={drawWidth} tileHeight={drawWidth} artWidth={drawWidth} bands={tileBands[0]} clock={clock} />
                     )}
                 </TouchableOpacity>
             </View>
@@ -218,12 +218,13 @@ export default function MixtapeArt(props: Props) {
                                     }}
                                 />
                             </TouchableOpacity>
-                            {props.wave && index < tileLevels.length && (
-                                <TileRing
-                                    width={width - padding * 2}
-                                    height={height - padding * 2}
-                                    level={tileLevels[index]}
-                                    bands={songBands}
+                            {props.wave && index < tileBands.length && (
+                                <TileBars
+                                    tileWidth={width - padding * 2}
+                                    tileHeight={height - padding * 2}
+                                    artWidth={drawWidth}
+                                    bands={tileBands[index]}
+                                    clock={clock}
                                 />
                             )}
                         </View>
