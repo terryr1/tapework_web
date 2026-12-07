@@ -6,7 +6,10 @@ import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 // The row of tab icons, floating with no background
 const PILL_HEIGHT = 60;
-const PILL_PADDING = 8;
+const PILL_PADDING = 0;
+// Each icon's tap area. Narrower than a third of the row, so the icons
+// spread out toward the edges; still well over the 44pt minimum tap size.
+const TAB_WIDTH = 64;
 
 // The pill's top sits where the top of a standard iOS tab bar would be: a
 // 49pt row above the home indicator. Never closer to the bottom than
@@ -121,14 +124,18 @@ export function TapeTabBar({ state, navigation }: BottomTabBarProps) {
 }
 
 const styles = StyleSheet.create({
+    // Icons spread across the album art's width: the outer two sit near its
+    // edges, the middle one in the center. (Was three equal thirds with 8pt
+    // padding, which kept the outer icons ~60pt in from the edges.)
     bar: {
         position: 'absolute',
         height: PILL_HEIGHT,
         flexDirection: 'row',
+        justifyContent: 'space-between',
         paddingHorizontal: PILL_PADDING,
     },
     tab: {
-        flex: 1,
+        width: TAB_WIDTH,
         alignItems: 'center',
         justifyContent: 'center',
     },
