@@ -14,7 +14,7 @@ const ART_IMAGE_PROPS = {
 const TILE_BACKGROUND = '#1a1a1a';
 import { useAccentColor } from '../ColorContext';
 import { ClipDetails } from './mixtape';
-import { TileBars, useTileBands } from './tileWave';
+import { TileGlow, useTileLevels } from './tileWave';
 
 type Props = {
     clipDetailsList: ClipDetails[];
@@ -156,7 +156,7 @@ export default function MixtapeArt(props: Props) {
     const cellSize = drawWidth / Math.max(layout.rows, layout.cols);
     const padding = 3; // Padding between images
     const { accentColor } = useAccentColor();
-    const { tiles: tileBands, clock } = useTileBands(props.clipDetailsList, !!props.wave);
+    const tileLevels = useTileLevels(props.clipDetailsList, !!props.wave);
 
     // Single image - use original simple layout
     if (props.clipDetailsList.length === 1) {
@@ -174,9 +174,7 @@ export default function MixtapeArt(props: Props) {
                             opacity: props.clipDetailsList[0].enabled ? 1 : .25
                         }}
                     />
-                    {props.wave && (
-                        <TileBars tileWidth={drawWidth} tileHeight={drawWidth} bands={tileBands[0]} clock={clock} />
-                    )}
+                    {props.wave && <TileGlow level={tileLevels[0]} />}
                 </TouchableOpacity>
             </View>
         );
@@ -218,14 +216,7 @@ export default function MixtapeArt(props: Props) {
                                     }}
                                 />
                             </TouchableOpacity>
-                            {props.wave && index < tileBands.length && (
-                                <TileBars
-                                    tileWidth={width - padding * 2}
-                                    tileHeight={height - padding * 2}
-                                    bands={tileBands[index]}
-                                    clock={clock}
-                                />
-                            )}
+                            {props.wave && index < tileLevels.length && <TileGlow level={tileLevels[index]} />}
                         </View>
                     );
                 })}
