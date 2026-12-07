@@ -46,7 +46,11 @@ const MIN_BAR_HEIGHT = 1;
 // A little independent flicker per bar, so neighbours sharing a band
 // don't move as one block (0 = none)
 const SHIMMER = 0.25;
-const BAR_COLOR = 'rgba(255,255,255,0.75)';
+// The same see-through white as the selected song's highlight in the
+// artist page list (artist.tsx songRowCurrent)
+const BAR_COLOR = 'rgba(255,255,255,0.07)';
+// Corner rounding at the top of each bar
+const BAR_RADIUS = 3;
 
 /**
  * Seven band levels (0..1) per tile, following the music while it plays
@@ -205,7 +209,15 @@ export function TileBars({ tileWidth, tileHeight, artWidth, bands, clock }: {
             // No sound: no bar at all (not even a dot)
             if (h < MIN_BAR_HEIGHT) continue;
             const x = startX + i * (barWidth + BAR_GAP);
-            d += `M${x.toFixed(2)} ${baseY.toFixed(1)}h${barWidth.toFixed(2)}v${(-h).toFixed(1)}h${(-barWidth).toFixed(2)}Z`;
+            // Slightly rounded top corners; the bottom stands flat on the
+            // tile's edge
+            const r = Math.min(BAR_RADIUS, barWidth / 2, h / 2);
+            const top = baseY - h;
+            const right = x + barWidth;
+            d += `M${x.toFixed(2)} ${baseY.toFixed(1)}`
+                + `V${(top + r).toFixed(1)}Q${x.toFixed(2)} ${top.toFixed(1)} ${(x + r).toFixed(2)} ${top.toFixed(1)}`
+                + `H${(right - r).toFixed(2)}Q${right.toFixed(2)} ${top.toFixed(1)} ${right.toFixed(2)} ${(top + r).toFixed(1)}`
+                + `V${baseY.toFixed(1)}Z`;
         }
         // An empty shape when every bar is silent
         return { d: d || 'M0 0' };
