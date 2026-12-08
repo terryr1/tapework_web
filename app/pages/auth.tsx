@@ -31,6 +31,16 @@ import { BoldText, Text } from '../components/text';
 import TransportControls from '../components/transportControls';
 
 const ACCENT_RED = '#FF2400';
+
+// Where suspended people can appeal. Shown in the suspension message once set.
+const SUPPORT_EMAIL = '';
+
+/** Signing in to a banned (disabled) account */
+const showSuspended = () => Alert.alert(
+    'Account suspended',
+    'This account was suspended for breaking the community guidelines.'
+        + (SUPPORT_EMAIL ? ` To appeal, email ${SUPPORT_EMAIL}.` : ' To appeal, contact Tapework support.'),
+);
 // Must match the feed: header row height (header.tsx `slot`), art width
 // (TapeFeed's 0.85) and reel size (Mixtape: 90 × width percentage)
 const HEADER_ROW_HEIGHT = 44;
@@ -299,6 +309,8 @@ export default function Auth() {
         } catch (e: any) {
             if (e.code === 'ERR_REQUEST_CANCELED') {
                 // user cancelled — do nothing
+            } else if (e.code === 'auth/user-disabled') {
+                showSuspended();
             } else {
                 console.error('Apple sign-in error:', e);
                 Alert.alert('Sign in failed', e.message);
@@ -315,6 +327,7 @@ export default function Auth() {
             signInWithCredential(auth, credential)
                 .catch((error) => {
                     console.log(error);
+                    if (error?.code === 'auth/user-disabled') showSuspended();
                 });
         }
     }, [tokenResponse]);

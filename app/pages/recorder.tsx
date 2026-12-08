@@ -294,6 +294,10 @@ export default function Recorder(props: RecorderProps) {
     getUploadUrl()
       .then(async response => {
         // Daily limit reached (10 recordings a day): say so instead of failing quietly
+        if (response.status === 403) {
+          Alert.alert('Account suspended', "This account can't post recordings.");
+          return;
+        }
         if (response.status === 429) {
           const body = await response.json().catch(() => ({}));
           Alert.alert('Daily limit reached', body?.message ?? 'You can save up to 10 recordings a day. Try again tomorrow.');
