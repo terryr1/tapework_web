@@ -110,6 +110,11 @@ export const useAudioPlayer = () => {
     }
   };
 
+  // A track's volume, 0..1. Older builds without it play at full volume.
+  const setTrackVolume = (index: number, volume: number) => {
+    NativeAudioInterfaceModule.setTrackVolume?.(index, Math.min(Math.max(volume, 0), 1));
+  };
+
   const resume = async () => {
     console.log('resuming in the hook');
     await NativeAudioInterfaceModule.resume();
@@ -197,6 +202,7 @@ export const useAudioPlayer = () => {
     seekTo,
     stop,
     toggleTrack,
+    setTrackVolume,
     setLoop,
     beginScrub,
     scrubTo,

@@ -15,6 +15,8 @@ const TILE_BACKGROUND = '#1a1a1a';
 import { useAccentColor } from '../ColorContext';
 import { ClipDetails } from './mixtape';
 import { TileBars, useTileBands } from './tileWave';
+import VolumeTile from './volumeTile';
+import { useGlobalAudioPlayer } from '../AudioPlayerContext';
 
 // Tiles that can show bars (mixtapeArt's largest layout)
 const MAX_BAR_TILES = 9;
@@ -27,6 +29,8 @@ type Props = {
     grayscale: boolean;
     // Each tile shows a wave that moves with its own layer (the player's art)
     wave?: boolean;
+    // Recorder only: hold a tile and move up/down to set its volume
+    onVolumeChange?: (index: number, enabled: boolean, volume: number) => void;
 };
 
 type LayoutConfig = {
@@ -159,27 +163,53 @@ export default function MixtapeArt(props: Props) {
     const padding = 3; // Padding between images
     const { accentColor } = useAccentColor();
     const { values: tileValues, clock } = useTileBands(props.clipDetailsList, !!props.wave);
+    const player = useGlobalAudioPlayer();
+    const volumeMode = !!props.onVolumeChange;
+
+    // The loaded track a tile plays: the player only loads tiles with audio
+    const trackOf = (index: number) => {
+        if (!props.clipDetailsList[index]?.streamUri) return -1;
+        return props.clipDetailsList.slice(0, index).filter((c) => c.streamUri).length;
+    };
+    // Live while dragging: hear the new volume at once
+    const previewVolume = (index: number, volume: number) => {
+        const track = trackOf(index);
+        if (track < 0) return;
+        player.setTrackVolume(track, volume);
+        player.toggleTrack(track, volume > 0);
+    };
+    // In volume mode the mask does the dimming (0% = off), so the art itself
+    // stays at full opacity
+    const artOpacity = (clip: ClipDetails) => (volumeMode || clip.enabled ? 1 : .25);
 
     // Single image - use original simple layout
     if (props.clipDetailsList.length === 1) {
+        const clip = props.clipDetailsList[0];
         return (
             <View style={[styles.container, props.style]}>
-                <TouchableOpacity onPress={() => props.onArtClick[0]()}>
-                    <Image
-                        source={{ uri: props.clipDetailsList[0].artUri }}
-                        {...ART_IMAGE_PROPS}
-                        style={{
-                            width: drawWidth,
-                            height: drawWidth,
-                            borderRadius: 5,
-                            backgroundColor: TILE_BACKGROUND,
-                            opacity: props.clipDetailsList[0].enabled ? 1 : .25
-                        }}
-                    />
+                <View style={{ borderRadius: 5, overflow: 'hidden' }}>
+                    <VolumeTile
+                        clip={clip}
+                        onToggle={() => props.onArtClick[0]()}
+                        volumeMode={volumeMode}
+                        onVolumePreview={(v) => previewVolume(0, v)}
+                        onVolumeCommit={(enabled, v) => props.onVolumeChange?.(0, enabled, v)}
+                    >
+                        <Image
+                            source={{ uri: clip.artUri }}
+                            {...ART_IMAGE_PROPS}
+                            style={{
+                                width: drawWidth,
+                                height: drawWidth,
+                                backgroundColor: TILE_BACKGROUND,
+                                opacity: artOpacity(clip),
+                            }}
+                        />
+                    </VolumeTile>
                     {props.wave && (
                         <TileBars tileWidth={drawWidth} tileHeight={drawWidth} tile={0} values={tileValues} clock={clock} />
                     )}
-                </TouchableOpacity>
+                </View>
             </View>
         );
     }
@@ -208,7 +238,13 @@ export default function MixtapeArt(props: Props) {
                                 borderRadius: 5,
                             }}
                         >
-                            <TouchableOpacity onPress={() => props.onArtClick[index]()}>
+                            <VolumeTile
+                                clip={clip}
+                                onToggle={() => props.onArtClick[index]()}
+                                volumeMode={volumeMode}
+                                onVolumePreview={(v) => previewVolume(index, v)}
+                                onVolumeCommit={(enabled, v) => props.onVolumeChange?.(index, enabled, v)}
+                            >
                                 <Image
                                     source={{ uri: clip.artUri }}
                                     {...ART_IMAGE_PROPS}
@@ -216,10 +252,10 @@ export default function MixtapeArt(props: Props) {
                                         width: '100%',
                                         height: '100%',
                                         backgroundColor: TILE_BACKGROUND,
-                                        opacity: clip.enabled ? 1 : .25
+                                        opacity: artOpacity(clip),
                                     }}
                                 />
-                            </TouchableOpacity>
+                            </VolumeTile>
                             {props.wave && index < MAX_BAR_TILES && (
                                 <TileBars
                                     tileWidth={width - padding * 2}

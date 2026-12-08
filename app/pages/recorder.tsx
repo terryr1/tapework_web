@@ -33,7 +33,6 @@ import RecordCountdownModal from '../components/recordCountdownModal';
 import { Text } from '../components/text';
 import { getImageUrl, iconSize, textColor } from '../constants';
 import { MaterialSymbol, SYMBOL_SIZE } from '../components/materialSymbols';
-import ExplicitBadge from '../components/explicitBadge';
 
 export const FFT_SIZE = 512;
 export const GROUP_QUANTITY = 32;
@@ -132,17 +131,9 @@ export default function Recorder(props: RecorderProps) {
   // can't replace a newer one
   const songToken = useRef(0);
 
-  useEffect(() => {
-    const toggleClips = async () => {
-      clipDataList.forEach((clip, index) => {
-        player.toggleTrack(index, clip.enabled)
-      }
-      );
-    }
-
-    toggleClips();
-
-  }, [clipDataList])
+  // (Muting tiles is handled by the player controls, which know which loaded
+  // track each tile is. A second copy here counted tracks without the new
+  // take, so after recording it muted the wrong ones.)
 
   const record = async () => {
     if (recorderState.isRecording) {
@@ -265,16 +256,26 @@ export default function Recorder(props: RecorderProps) {
 
   //call api with clip ids to get clip data.
 
-  // Explicit: the creator marks their recording (like Spotify's E). Recording
-  // over an explicit song makes the new one explicit too, so the toggle is
-  // locked on then. (The server works this out as well.)
-  const [markedExplicit, setMarkedExplicit] = useState(false);
-  const backingExplicit = !isNewRecording &&
-    (backingSong?.compositeData?.explicit === true || clipDataList.some((clip: any) => clip.explicit === true));
-  const explicit = markedExplicit || backingExplicit;
+  // (No explicit toggle for now: explicit labels will come from audio
+  // analysis later. The server still marks a song explicit when a layer it
+  // keeps is explicit.)
 
   const onSave = async () => {
     const file = new File(audioUri);
+    const title = recordingName.trim();
+    if (!title) return;
+    // Your own take turned off (or at 0%) would save a silent layer
+    if (!newClipData.enabled || (newClipData.volume ?? 1) <= 0) {
+      Alert.alert('Your take is turned off', 'Turn your tile back on to save your recording.');
+      return;
+    }
+    // Only the layers that are on (and above 0%) go into the new song, with
+    // the volume each one is set to
+    const kept = clipDataList.filter(clip => clip.enabled && (clip.volume ?? 1) > 0);
+    const keptClipIds = kept.map(clip => clip.id).join(',');
+    const volumeOf = (clip: ClipDetails) => Math.min(Math.max(clip.volume ?? 1, 0), 1).toFixed(2);
+    const volumes = kept.map(clip => `${clip.id}:${volumeOf(clip)}`).join(',');
+    const ownVolume = volumeOf(newClipData);
 
     const getUploadUrl = async () => {
       const idToken = await user.getIdToken();
@@ -285,8 +286,14 @@ export default function Recorder(props: RecorderProps) {
           "Authorization": `Bearer ${idToken}`,
           "Content-Type": "application/json"
         },
-        // Unnamed recordings save as "New recording", not a bare ".m4a"
-        body: JSON.stringify({ fileName: `${recordingName.trim() || 'New recording'}.m4a`, mediaType: 'clip', clipIds: clipDataList.map(clip => clip.id).join(','), explicit })
+        body: JSON.stringify({
+          fileName: `${title}.m4a`,
+          mediaType: 'clip',
+          clipIds: keptClipIds,
+          // The mix (signed into the upload link, so sent the same below)
+          ...(volumes ? { volumes } : {}),
+          ownVolume,
+        })
       });
       return response;
     }
@@ -315,9 +322,10 @@ export default function Recorder(props: RecorderProps) {
             body: file.readableStream(),
             headers: {
               "content-type": 'application/octet-stream',
-              'x-goog-meta-clip-ids': clipDataList.map(clip => clip.id).join(','),
-              // Signed into the upload link, so it must match what was sent above
-              'x-goog-meta-explicit': explicit ? 'true' : 'false',
+              // Signed into the upload link, so they must match what was sent above
+              'x-goog-meta-clip-ids': keptClipIds,
+              ...(volumes ? { 'x-goog-meta-volumes': volumes } : {}),
+              'x-goog-meta-own-volume': ownVolume,
             },
           });
           setSaveSuccess(true);
@@ -336,8 +344,8 @@ export default function Recorder(props: RecorderProps) {
     <MaterialSymbol name="arrow_back_ios_new" size={SYMBOL_SIZE.back} color={textColor} />
   </TouchableOpacity>);
 
-  // Save top right; dimmed and disabled until there's a take to save
-  const canSave = !!audioUri && !recorderState.isRecording;
+  // Save top right; dimmed and disabled until there's a take and a name
+  const canSave = !!audioUri && !recorderState.isRecording && recordingName.trim().length > 0;
   const rightContent = (<TouchableOpacity onPress={async () => await onSave()} disabled={!canSave} hitSlop={10}>
     <Text style={[styles.headerAction, !canSave && styles.headerActionDisabled]}>Save</Text>
   </TouchableOpacity>);
@@ -348,7 +356,12 @@ export default function Recorder(props: RecorderProps) {
     transform: [{ translateX: nextPageAnimationValue.value }],
   }));
 
+  // Tile 0 is your new take; the rest are the layers you're recording over
   const updateClip = (index: number, updatedClip: ClipDetails) => {
+    if (index === 0) {
+      setNewClipData(updatedClip);
+      return;
+    }
     setClipDataList((prevClips) => {
       const newClips = [...prevClips];
       newClips[index - 1] = updatedClip;
@@ -380,20 +393,7 @@ export default function Recorder(props: RecorderProps) {
       <Header
         leftContent={leftContent}
         rightContent={rightContent}
-        centerContent={
-          <TouchableOpacity
-            onPress={() => setMarkedExplicit((v) => !v)}
-            disabled={backingExplicit}
-            hitSlop={10}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: explicit, disabled: backingExplicit }}
-            accessibilityLabel={backingExplicit ? 'Explicit, because the song you are recording over is explicit' : 'Explicit'}
-            style={[styles.explicitToggle, explicit && styles.explicitToggleOn]}
-          >
-            <ExplicitBadge on={explicit} />
-            <Text style={[styles.explicitLabel, explicit && styles.explicitLabelOn]}>Explicit</Text>
-          </TouchableOpacity>
-        }
+        centerContent={null}
         backgroundImageSource={newClipData.artUri}
         // Only as tall as its buttons; the art is centered in the space below
         style={{ flex: 0 }}
@@ -461,27 +461,7 @@ const styles = StyleSheet.create({
   headerActionDisabled: {
     opacity: 0.35,
   },
-  // Header pill: dim outline when off, white when the recording is explicit
-  explicitToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.3)',
-  },
-  explicitToggleOn: {
-    borderColor: '#fff',
-  },
-  explicitLabel: {
-    fontSize: 13,
-    color: 'rgba(255,255,255,0.55)',
-  },
-  explicitLabelOn: {
-    color: '#fff',
-  },
+
   successOverlay: {
     position: 'absolute',
     inset: 0,

@@ -131,6 +131,11 @@ public class NativeAudioInterfaceModule: Module {
             self.tape?.setTrackEnabled(index, enabled)
         }
 
+        /// A track's volume, 0...1 (no boost above full volume)
+        Function("setTrackVolume") { (index: Int, volume: Double) in
+            self.tape?.setTrackVolume(index, volume)
+        }
+
         // MARK: Transport
 
         /// Plays from the start of the song

@@ -10,7 +10,10 @@ export type ClipDetails = {
     artistId: string,
     streamUri: string,
     enabled: boolean,
-    id: string
+    id: string,
+    // 0..1, full volume when missing. Saved into a song's mix; set by holding
+    // a tile in the recorder and moving your finger up or down.
+    volume?: number,
 }
 
 type Props = {
@@ -21,6 +24,8 @@ type Props = {
     isPlaying: boolean;
     updateClip: Function;
     scrubbable?: boolean;
+    // Recorder only: hold a tile and move up/down to set its volume
+    adjustVolume?: boolean;
 };
 
 
@@ -39,6 +44,9 @@ export default function Mixtape(props: Props) {
                 onArtClick={props.clipDetailsList.map((clip, index) => () => {
                     props.updateClip(index, {...clip, enabled: !clip.enabled});
                 })}
+                onVolumeChange={props.adjustVolume
+                    ? (index, enabled, volume) => props.updateClip(index, { ...props.clipDetailsList[index], enabled, volume })
+                    : undefined}
                 style={{ zIndex: 10 }}
             />
 

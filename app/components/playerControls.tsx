@@ -19,6 +19,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGlobalAudioPlayer } from './AudioPlayerContext';
+import { applyMix, mixKey } from './applyMix';
 import { ownsPlayback, usePlaybackOwner } from './playbackOwner';
 import { ClipDetails } from './mixtape/mixtape';
 import PlaybackProgressBar from './playbackProgressBar';
@@ -151,10 +152,8 @@ export default function PlayerControls(props: Props) {
         [props.clips]
     );
 
-    const enabledStates = useMemo(
-        () => props.clips.map(clip => clip.enabled).join(','),
-        [props.clips]
-    );
+    // Each tile's on/off and volume (the mix)
+    const enabledStates = useMemo(() => mixKey(props.clips), [props.clips]);
 
     // Loads this screen's song into the shared player. `continuePlaying`:
     // start the new song if one was playing (next/prev on the feed).
@@ -176,6 +175,8 @@ export default function PlayerControls(props: Props) {
             clipsWithAudio.map(clip => new URL(clip.streamUri).pathname),
             clipsWithAudio.map(clip => clip.enabled)
         );
+        // The song's mix: each layer's saved volume
+        await applyMix(player, props.clips);
         // A song that ended on its own moves on to this one, playing
         const afterEnd = continuePlaying && player.consumeAutoplay();
         if (continuePlaying && (wasPlaying || afterEnd) && clipsWithAudio.length > 0) {
@@ -218,16 +219,8 @@ export default function PlayerControls(props: Props) {
     useEffect(() => {
         // Mutes apply to the loaded song, so only from the screen in view
         if (!isFocused) return;
-        const toggleClips = async () => {
-            console.log('toggling clips');
-            for (let index = 0; index < props.clips.length; index++) {
-                const clip = props.clips[index];
-                console.log(index + ' index ' + clip.enabled);
-                await player.toggleTrack(index, clip.enabled);
-            }
-        };
-
-        toggleClips();
+        // Each tile's on/off and volume
+        applyMix(player, props.clips);
     }, [enabledStates]);
 
     return (
@@ -246,6 +239,8 @@ export default function PlayerControls(props: Props) {
                     isPlaying={player.isPlaying}
                     updateClip={props.updateClip}
                     scrubbable={!props.isRecording}
+                    // The recorder (it has the editable title): tile volumes
+                    adjustVolume={!!props.editOptions}
                     onClick={(clip: ClipDetails) => { }}
                     onCurrentlyPlayingChanged={(clip: ClipDetails) => {
 

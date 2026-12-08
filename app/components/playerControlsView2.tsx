@@ -7,6 +7,7 @@ import { getLoadedSongKey, setLoadedSongKey } from '../api/mediaCache';
 import { StyleProp, StyleSheet, TextInput, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGlobalAudioPlayer } from './AudioPlayerContext';
+import { applyMix, mixKey } from './applyMix';
 import { ownsPlayback, usePlaybackOwner } from './playbackOwner';
 import { ClipDetails } from './mixtape/mixtape';
 import MixtapeArt from './mixtape/mixtapeArt';
@@ -84,10 +85,8 @@ export default function PlayerControls2(props: Props) {
         [props.clips]
     );
 
-    const enabledStates = useMemo(
-        () => props.clips.map(clip => clip.enabled).join(','),
-        [props.clips]
-    );
+    // Each tile's on/off and volume (the mix)
+    const enabledStates = useMemo(() => mixKey(props.clips), [props.clips]);
 
     // Loads this screen's song into the shared player. `allowAutoplay`: play
     // it if it was tapped, or if a song was already playing.
@@ -108,6 +107,8 @@ export default function PlayerControls2(props: Props) {
             clipsWithAudio.map(clip => new URL(clip.streamUri).pathname),
             clipsWithAudio.map(clip => clip.enabled)
         );
+        // The song's mix: each layer's saved volume
+        await applyMix(player, props.clips);
         // A song that ended on its own moves on to this one, playing
         const afterEnd = player.consumeAutoplay();
         const shouldPlay = playOnLoad || afterEnd || (props.continuePlayingOnSongChange && wasPlaying);
@@ -158,16 +159,8 @@ export default function PlayerControls2(props: Props) {
     useEffect(() => {
         // Mutes apply to the loaded song, so only from the screen in view
         if (!isFocused) return;
-        const toggleClips = async () => {
-            console.log('toggling clips');
-            for (let index = 0; index < props.clips.length; index++) {
-                const clip = props.clips[index];
-                console.log(index + ' index ' + clip.enabled);
-                await player.toggleTrack(index, clip.enabled);
-            }
-        };
-
-        toggleClips();
+        // Each tile's on/off and volume
+        applyMix(player, props.clips);
     }, [enabledStates]);
 
     return (

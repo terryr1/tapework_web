@@ -28,6 +28,9 @@ declare class NativeAudioInterfaceModule extends NativeModule<NativeAudioInterfa
   // switch that turns that meter on while the bars are visible.
   // Synchronous. Only in builds made after they were added.
   getTrackBands?(): number[];
+  // A track's volume, 0..1 (capped at full volume). Synchronous. Only in
+  // builds made after it was added.
+  setTrackVolume?(index: number, volume: number): void;
   setTrackBandsEnabled?(enabled: boolean): void;
   getDominantColor(imageUri: string): Promise<string>;
   toggleTrack(index: number, enabled: boolean): Promise<void>;

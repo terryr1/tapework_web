@@ -47,8 +47,12 @@ final class TapeSourceEngine {
         let frames: Int
         /// Per-track gain the render thread is currently at (render-owned)
         let gains: UnsafeMutablePointer<Float>
-        /// Per-track gain to move toward: 1 enabled, 0 muted (main writes)
+        /// Per-track gain to move toward: its volume when enabled, 0 muted (main writes)
         let targetGains: UnsafeMutablePointer<Float>
+        /// Per-track volume, 0...1 (main thread only)
+        let volumes: UnsafeMutablePointer<Float>
+        /// Per-track on/off (main thread only)
+        let enabledFlags: UnsafeMutablePointer<Bool>
 
         init(tracks: [Track], enabled: [Bool]) {
             self.tracks = tracks
@@ -56,16 +60,23 @@ final class TapeSourceEngine {
             let count = max(tracks.count, 1)
             gains = UnsafeMutablePointer<Float>.allocate(capacity: count)
             targetGains = UnsafeMutablePointer<Float>.allocate(capacity: count)
+            volumes = UnsafeMutablePointer<Float>.allocate(capacity: count)
+            enabledFlags = UnsafeMutablePointer<Bool>.allocate(capacity: count)
             for i in 0..<count {
-                let on: Float = (i < enabled.count && enabled[i]) ? 1 : 0
+                let isOn = i < enabled.count && enabled[i]
+                let on: Float = isOn ? 1 : 0
                 gains[i] = on
                 targetGains[i] = on
+                volumes[i] = 1
+                enabledFlags[i] = isOn
             }
         }
 
         deinit {
             gains.deallocate()
             targetGains.deallocate()
+            volumes.deallocate()
+            enabledFlags.deallocate()
         }
     }
 
@@ -450,8 +461,20 @@ final class TapeSourceEngine {
     func setTrackEnabled(_ index: Int, _ enabled: Bool) {
         withLock {
             guard let set = controls.trackSet, index >= 0, index < set.tracks.count else { return }
+            set.enabledFlags[index] = enabled
             // A single float write the render thread reads each sample
-            set.targetGains[index] = enabled ? 1 : 0
+            set.targetGains[index] = enabled ? set.volumes[index] : 0
+        }
+    }
+
+    /// One track's volume, 0...1 (capped at full volume). Keeps its on/off
+    /// state; the change fades in over a few ms so it doesn't click.
+    func setTrackVolume(_ index: Int, _ volume: Double) {
+        withLock {
+            guard let set = controls.trackSet, index >= 0, index < set.tracks.count else { return }
+            let v = Float(min(max(volume, 0), 1))
+            set.volumes[index] = v
+            if set.enabledFlags[index] { set.targetGains[index] = v }
         }
     }
 

@@ -11,6 +11,8 @@ type Props = {
     updateClip: Function;
     widthPercentage?: number
     scrubbable?: boolean;
+    // Recorder only: hold a tile and move up/down to set its volume
+    adjustVolume?: boolean;
 };
 
 // ref https://github.com/catalinmiron/react-native-advanced-stack-flatlist-carousel/blob/master/App.js
@@ -30,7 +32,8 @@ export default function TapeFeed(props: Props) {
                     onClick={() => props.onClick(props.clipDetailsList[0].artistId)}
                     updateClip={props.updateClip}
                     isPlaying={props.isPlaying}
-                    scrubbable={props.scrubbable} />
+                    scrubbable={props.scrubbable}
+                    adjustVolume={props.adjustVolume} />
             </View>) : <></>
     );
 
