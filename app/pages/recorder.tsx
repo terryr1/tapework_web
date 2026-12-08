@@ -1,4 +1,7 @@
-import { Platform, StyleSheet, TouchableOpacity } from 'react-native';
+import { Alert, Platform, StyleSheet, TouchableOpacity } from 'react-native';
+
+// Longest recording, matching the server's limit (upload-limits.ts)
+const MAX_RECORDING_MS = 60 * 1000;
 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
@@ -161,6 +164,14 @@ export default function Recorder(props: RecorderProps) {
     }
   };
 
+  // Recordings are capped at 60 seconds: the take stops itself there (the
+  // server also rejects anything longer)
+  useEffect(() => {
+    if (recorderState.isRecording && (recorderState.durationMillis ?? 0) >= MAX_RECORDING_MS) {
+      stopRecording();
+    }
+  }, [recorderState.isRecording, recorderState.durationMillis]);
+
   useEffect(() => {
     if (recorderState.metering) {
       const level = Math.max(-50, recorderState.metering);
@@ -282,6 +293,12 @@ export default function Recorder(props: RecorderProps) {
 
     getUploadUrl()
       .then(async response => {
+        // Daily limit reached (10 recordings a day): say so instead of failing quietly
+        if (response.status === 429) {
+          const body = await response.json().catch(() => ({}));
+          Alert.alert('Daily limit reached', body?.message ?? 'You can save up to 10 recordings a day. Try again tomorrow.');
+          return;
+        }
         const data = await response.json();
 
         try {

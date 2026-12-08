@@ -76,18 +76,17 @@ const getGridLayout = (count: number): LayoutConfig => {
                 ]
             };
         case 5:
-            // Big 2x2 lead tile, two singles down the right, a single and a
-            // wide tile along the bottom. No tall slivers, and the centered
-            // reel lands inside the lead tile instead of on a seam.
+            // The original layout: three tall tiles across the top two
+            // rows, then a wide tile and a single along the bottom
             return {
-                rows: 3,
+                rows: 2,
                 cols: 3,
                 positions: [
-                    { row: 0, col: 0, rowSpan: 2, colSpan: 2 },
-                    { row: 0, col: 2 },
-                    { row: 1, col: 2 },
-                    { row: 2, col: 0 },
-                    { row: 2, col: 1, colSpan: 2 }
+                    { row: 0, col: 0, rowSpan: 2 },
+                    { row: 0, col: 1, rowSpan: 2 },
+                    { row: 0, col: 2, rowSpan: 2 },
+                    { row: 2, col: 0, colSpan: 2 },
+                    { row: 2, col: 2 }
                 ]
             };
         case 6:

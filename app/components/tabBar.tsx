@@ -4,14 +4,18 @@ import { useSegments } from 'expo-router';
 import { createContext, useContext } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-// The row of tab icons, floating with no background
+import { PillWave, WAVE_MAX_HEIGHT } from './tabWave';
+
+// The floating bar
 const PILL_HEIGHT = 60;
-const PILL_PADDING = 0;
-// Each icon's tap area. Narrower than a third of the row, so the icons
-// spread out toward the edges; still well over the 44pt minimum tap size.
-const TAB_WIDTH = 64;
-// How much closer together the icons sit than fully spread out (0.05 = 5%)
-const ICONS_CLOSER = 0.05;
+// A faint white panel, the same as the highlight behind the current song in
+// the artist page list (artist.tsx `songRowCurrent`)
+const BAR_COLOR = 'rgba(255,255,255,0.07)';
+// Corner radius (the album art uses 5)
+const PILL_RADIUS = 20;
+// Room around the bar for the wave's crests
+const WAVE_MARGIN = WAVE_MAX_HEIGHT + 2;
+const PILL_PADDING = 8;
 
 // The pill's top sits where the top of a standard iOS tab bar would be: a
 // 49pt row above the home indicator. Never closer to the bottom than
@@ -92,15 +96,21 @@ export function TapeTabBar({ state, navigation }: BottomTabBarProps) {
             style={[styles.bar, {
                 width: pillWidth,
                 left: (width - pillWidth) / 2,
-                // Pulls the outer icons in so the icons are ICONS_CLOSER
-                // closer together than spread across the full row
-                paddingHorizontal: ((pillWidth - TAB_WIDTH) * ICONS_CLOSER) / 2,
                 // Floats just above the home indicator
                 bottom: pillBottom(insets.bottom),
             }]}
         >
-            {/* No background: just the icons. (The faint panel with the
-                music wave on its edges was tabWave.tsx's PillWave.) */}
+            {/* The bar itself: a faint panel whose edges move with the music.
+                Drawn across the full row, outside the icons' padding. */}
+            <View style={{ position: 'absolute', left: 0, top: 0 }} pointerEvents="none">
+                <PillWave
+                    width={pillWidth}
+                    height={PILL_HEIGHT}
+                    radius={PILL_RADIUS}
+                    margin={WAVE_MARGIN}
+                    color={BAR_COLOR}
+                />
+            </View>
             {state.routes.map((route, index) => {
                 const tab = TAB_ICONS[route.name];
                 if (!tab) return null;
@@ -129,18 +139,15 @@ export function TapeTabBar({ state, navigation }: BottomTabBarProps) {
 }
 
 const styles = StyleSheet.create({
-    // Icons spread across the album art's width: the outer two sit near its
-    // edges, the middle one in the center. (Was three equal thirds with 8pt
-    // padding, which kept the outer icons ~60pt in from the edges.)
+    // Three equal thirds across the bar, each icon centered in its third
     bar: {
         position: 'absolute',
         height: PILL_HEIGHT,
         flexDirection: 'row',
-        justifyContent: 'space-between',
         paddingHorizontal: PILL_PADDING,
     },
     tab: {
-        width: TAB_WIDTH,
+        flex: 1,
         alignItems: 'center',
         justifyContent: 'center',
     },
