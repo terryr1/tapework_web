@@ -35,16 +35,6 @@ public class NativeAudioInterfaceModule: Module {
         if sampleRate <= 0 { sampleRate = 48000 }
 
         let source = TapeSourceEngine(sampleRate: sampleRate)
-        // A song ending on its own: the lock screen shows paused at the end
-        // right away, without waiting for JavaScript (which can be asleep
-        // while the phone is locked)
-        source.onEnded = { [weak self, weak source] in
-            guard self != nil, var info = MPNowPlayingInfoCenter.default().nowPlayingInfo else { return }
-            info[MPNowPlayingInfoPropertyPlaybackRate] = 0.0
-            if let duration = source?.duration { info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = duration }
-            MPNowPlayingInfoCenter.default().nowPlayingInfo = info
-            MPNowPlayingInfoCenter.default().playbackState = .paused
-        }
         engine.attach(source.node)
         engine.connect(source.node, to: engine.mainMixerNode, format: source.format)
         tape = source
