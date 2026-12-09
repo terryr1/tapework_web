@@ -329,6 +329,18 @@ export default function Profile() {
                     <SettingRow label="Terms of Service" onPress={() => WebBrowser.openBrowserAsync(TERMS_URL)} />
                 </View>
 
+                {/* TEMPORARY: checks crash reporting reaches Sentry. Remove
+                    once a test error has arrived. */}
+                <View style={styles.section}>
+                    <SettingRow
+                        label="Send test error"
+                        onPress={() => {
+                            reportError(new Error(`Sentry test error ${Date.now()}`), { where: 'settings test button' });
+                            Alert.alert('Test error sent', 'Thanks! You can tell Kiro it was sent.');
+                        }}
+                    />
+                </View>
+
                 <View style={styles.section}>
                     <SettingRow label="Sign out" destructive onPress={handleSignOut} />
                 </View>

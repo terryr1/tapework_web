@@ -51,7 +51,13 @@
     },
     "plugins": [
       "expo-router",
-      "@sentry/react-native/expo",
+      [
+        "@sentry/react-native/expo",
+        {
+          "organization": "tapework",
+          "project": "tapework-app"
+        }
+      ],
       [
         "expo-splash-screen",
         {
