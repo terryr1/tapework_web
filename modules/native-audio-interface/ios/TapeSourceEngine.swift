@@ -746,10 +746,22 @@ final class TapeSourceEngine {
             publishedTrackBands[i] = trackBandEnvelope[i]
         }
         publishedTrackCount = tracks
+        var justEnded = false
         if ended && controls.mode == .playing {
             published.ended = true
             controls.mode = .paused
+            justEnded = true
         }
         os_unfair_lock_unlock(lock)
+        // Once per song end (not every buffer): tell the main thread, e.g.
+        // so the lock screen shows paused even if the app's JavaScript is
+        // asleep in the background
+        if justEnded, let onEnded = onEnded {
+            DispatchQueue.main.async(execute: onEnded)
+        }
     }
+
+    /// Called on the main thread when a song plays to its end on its own.
+    /// Set once, before playback starts.
+    var onEnded: (() -> Void)?
 }
