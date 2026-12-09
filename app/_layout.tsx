@@ -1,6 +1,6 @@
-// First: crash reporting, so errors while starting up are caught too
-import { setSentryUser, wrapRoot } from '@/services/sentry';
-// Then Firebase (with saved sign-in), before any screen uses it
+// Crash reporting (Crashlytics)
+import { setCrashUser } from '@/services/crashReporting';
+// Firebase (with saved sign-in), before any screen uses it
 import '@/services/firebase';
 import { getAuth, onAuthStateChanged } from 'firebase/auth';
 import { Quicksand_400Regular, Quicksand_600SemiBold, useFonts } from '@expo-google-fonts/dev';
@@ -19,6 +19,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { AudioPlayerProvider } from './components/AudioPlayerContext';
 import { ColorProvider, useAccentColor } from './components/ColorContext';
 import { NowPlayingProvider } from './components/NowPlayingContext';
+import LockScreenControls from './components/lockScreenControls';
 import { primaryColor } from './constants';
 
 
@@ -46,12 +47,9 @@ focusManager.setEventListener((setFocused) => {
 });
 
 // Crash reports say which user they came from (their uid only)
-onAuthStateChanged(getAuth(), (user) => setSentryUser(user?.uid ?? null));
+onAuthStateChanged(getAuth(), (user) => setCrashUser(user?.uid ?? null));
 
-// Wrapped so crashes while drawing any screen are reported
-export default wrapRoot(RootLayout);
-
-function RootLayout() {
+export default function RootLayout() {
   const colorScheme = useColorScheme();
   const { accentColor } = useAccentColor();
 
@@ -87,6 +85,8 @@ function RootLayout() {
           <AudioPlayerProvider>
             {/* The song every player screen shows, kept in sync across tabs */}
             <NowPlayingProvider>
+            {/* Play/pause, skip and the song on the lock screen and in Control Center */}
+            <LockScreenControls />
             <Stack
               screenOptions={{
                 contentStyle: { backgroundColor: primaryColor },

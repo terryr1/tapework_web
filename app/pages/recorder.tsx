@@ -31,7 +31,7 @@ import { useGlobalAudioPlayer } from '../components/AudioPlayerContext';
 import { useAccentColor } from '../components/ColorContext';
 import Header from '../components/header';
 import { ClipDetails } from '../components/mixtape/mixtape';
-import { reportError } from '@/services/sentry';
+import { reportError } from '@/services/crashReporting';
 import PlayerControls from '../components/playerControls';
 import RecordCountdownModal from '../components/recordCountdownModal';
 import { Text } from '../components/text';

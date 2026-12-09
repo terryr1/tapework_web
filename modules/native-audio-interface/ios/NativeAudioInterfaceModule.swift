@@ -1,5 +1,6 @@
 import ExpoModulesCore
 import AVFoundation
+import MediaPlayer
 import os.log
 
 /// Expo module wrapping Tapework's audio engine. All playback and reel
@@ -65,6 +66,68 @@ public class NativeAudioInterfaceModule: Module {
         return engine.isRunning
     }
 
+    // MARK: - Lock screen controls
+
+    private var nowPlayingToken = 0
+    private var nowPlayingArtUri: String?
+    private var nowPlayingArtwork: MPMediaItemArtwork?
+
+    /// The lock screen, Control Center and AirPods/headphone buttons. Each
+    /// one is passed to JavaScript, which runs the same code as the app's
+    /// own buttons (so Next on the lock screen picks the next song the same
+    /// way the screen you were on would).
+    private func setupRemoteCommands() {
+        DispatchQueue.main.async {
+            let center = MPRemoteCommandCenter.shared()
+            let send: (String, Double?) -> MPRemoteCommandHandlerStatus = { [weak self] command, position in
+                var body: [String: Any] = ["command": command]
+                if let position = position { body["position"] = position }
+                self?.sendEvent("onRemoteCommand", body)
+                return .success
+            }
+            center.playCommand.isEnabled = true
+            center.playCommand.addTarget { _ in send("play", nil) }
+            center.pauseCommand.isEnabled = true
+            center.pauseCommand.addTarget { _ in send("pause", nil) }
+            center.togglePlayPauseCommand.isEnabled = true
+            center.togglePlayPauseCommand.addTarget { _ in send("toggle", nil) }
+            center.nextTrackCommand.isEnabled = true
+            center.nextTrackCommand.addTarget { _ in send("next", nil) }
+            center.previousTrackCommand.isEnabled = true
+            center.previousTrackCommand.addTarget { _ in send("previous", nil) }
+            center.changePlaybackPositionCommand.isEnabled = true
+            center.changePlaybackPositionCommand.addTarget { event in
+                guard let e = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+                return send("seek", e.positionTime)
+            }
+        }
+    }
+
+    /// Downloads (or reads) the album art for the lock screen. `token`
+    /// drops art for a song that was replaced while it loaded.
+    private func loadArtwork(_ uri: String, token: Int) {
+        guard !uri.isEmpty else { return }
+        let url: URL?
+        if uri.hasPrefix("http") || uri.hasPrefix("file:") {
+            url = URL(string: uri)
+        } else {
+            url = URL(fileURLWithPath: uri)
+        }
+        guard let url = url else { return }
+        URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
+            guard let self = self, let data = data, let image = UIImage(data: data) else { return }
+            let artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+            DispatchQueue.main.async {
+                guard token == self.nowPlayingToken else { return }
+                self.nowPlayingArtUri = uri
+                self.nowPlayingArtwork = artwork
+                guard var info = MPNowPlayingInfoCenter.default().nowPlayingInfo else { return }
+                info[MPMediaItemPropertyArtwork] = artwork
+                MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+            }
+        }.resume()
+    }
+
     private func loadBuffer(from uri: String) -> AVAudioPCMBuffer? {
         let path = uri.removingPercentEncoding ?? uri
         let url = URL(fileURLWithPath: path)
@@ -93,9 +156,65 @@ public class NativeAudioInterfaceModule: Module {
     public func definition() -> ModuleDefinition {
         Name("NativeAudioInterface")
 
+        // Lock screen / Control Center buttons: "play", "pause", "toggle",
+        // "next", "previous", or "seek" with a `position` in seconds
+        Events("onRemoteCommand")
+
         OnCreate {
             self.setupAudioSession()
             self.setupEngine()
+            self.setupRemoteCommands()
+        }
+
+        // MARK: Lock screen and Control Center
+
+        /// What the lock screen, Control Center and the notification
+        /// dropdown show: title, artist, artwork (a URL or file path),
+        /// length and position. Call when the song changes.
+        Function("setNowPlaying") { (title: String, artist: String, artworkUri: String, duration: Double, elapsed: Double, isPlaying: Bool) in
+            DispatchQueue.main.async {
+                self.nowPlayingToken += 1
+                let token = self.nowPlayingToken
+                var info: [String: Any] = [
+                    MPMediaItemPropertyTitle: title,
+                    MPMediaItemPropertyArtist: artist,
+                    MPMediaItemPropertyPlaybackDuration: max(duration, 0),
+                    MPNowPlayingInfoPropertyElapsedPlaybackTime: max(elapsed, 0),
+                    MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
+                ]
+                // Keep the previous art until the new one loads, if it's the same
+                if artworkUri == self.nowPlayingArtUri, let art = self.nowPlayingArtwork {
+                    info[MPMediaItemPropertyArtwork] = art
+                }
+                MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+                MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
+                if artworkUri != self.nowPlayingArtUri || self.nowPlayingArtwork == nil {
+                    self.loadArtwork(artworkUri, token: token)
+                }
+            }
+        }
+
+        /// Playing/paused and the position, so the lock screen's progress bar
+        /// stays right (iOS moves it along by itself while the rate is 1)
+        Function("updateNowPlaying") { (elapsed: Double, isPlaying: Bool) in
+            DispatchQueue.main.async {
+                guard var info = MPNowPlayingInfoCenter.default().nowPlayingInfo else { return }
+                info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = max(elapsed, 0)
+                info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? 1.0 : 0.0
+                MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+                MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
+            }
+        }
+
+        /// Nothing playing (e.g. signed out): remove it from the lock screen
+        Function("clearNowPlaying") {
+            DispatchQueue.main.async {
+                self.nowPlayingToken += 1
+                self.nowPlayingArtUri = nil
+                self.nowPlayingArtwork = nil
+                MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+                MPNowPlayingInfoCenter.default().playbackState = .stopped
+            }
         }
 
         // MARK: Loading

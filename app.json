@@ -16,6 +16,7 @@
       "icon": "./assets/icon/AppIcon.icon",
       "supportsTablet": true,
       "bundleIdentifier": "com.tapework",
+      "googleServicesFile": "./GoogleService-Info.plist",
       "entitlements": {
         "com.apple.developer.applesignin": [
           "Default"
@@ -51,11 +52,18 @@
     },
     "plugins": [
       "expo-router",
+      "@react-native-firebase/app",
+      "@react-native-firebase/crashlytics",
       [
-        "@sentry/react-native/expo",
+        "expo-build-properties",
         {
-          "organization": "tapework",
-          "project": "tapework-app"
+          "ios": {
+            "useFrameworks": "static",
+            "forceStaticLinking": [
+              "RNFBApp",
+              "RNFBCrashlytics"
+            ]
+          }
         }
       ],
       [

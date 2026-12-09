@@ -4,7 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { User } from 'firebase/auth';
 import { loadSongInTwoSteps } from '../api/mediaCache';
 import { ApiError, getClip } from '../api/tapeworkFunctions';
-import { reportError } from '@/services/sentry';
+import { reportError } from '@/services/crashReporting';
 import { getImageUrl } from '../constants';
 import { ClipDetails } from './mixtape/mixtape';
 

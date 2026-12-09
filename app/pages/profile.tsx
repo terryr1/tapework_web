@@ -17,7 +17,7 @@ import {
 } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { getPhotoReviewState, useUserInfo, waitForPhotoReview } from '../api/tapeworkFunctions';
-import { reportError } from '@/services/sentry';
+import { reportError } from '@/services/crashReporting';
 import { useNowPlaying } from '../components/NowPlayingContext';
 import { useGlobalAudioPlayer } from '../components/AudioPlayerContext';
 import Header from '../components/header';
@@ -329,14 +329,14 @@ export default function Profile() {
                     <SettingRow label="Terms of Service" onPress={() => WebBrowser.openBrowserAsync(TERMS_URL)} />
                 </View>
 
-                {/* TEMPORARY: checks crash reporting reaches Sentry. Remove
-                    once a test error has arrived. */}
+                {/* TEMPORARY: checks crash reporting reaches Crashlytics.
+                    Remove once a test error has arrived. */}
                 <View style={styles.section}>
                     <SettingRow
                         label="Send test error"
                         onPress={() => {
-                            reportError(new Error(`Sentry test error ${Date.now()}`), { where: 'settings test button' });
-                            Alert.alert('Test error sent', 'Thanks! You can tell Kiro it was sent.');
+                            reportError(new Error(`Crashlytics test error ${Date.now()}`), { where: 'settings test button' });
+                            Alert.alert('Test error recorded', 'Close and reopen the app to send it to Crashlytics.');
                         }}
                     />
                 </View>

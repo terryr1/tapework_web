@@ -20,7 +20,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGlobalAudioPlayer } from './AudioPlayerContext';
 import { applyMix, mixKey } from './applyMix';
-import { ownsPlayback, usePlaybackOwner } from './playbackOwner';
+import { ownsPlayback, usePlaybackOwner, useSkipHandlers } from './playbackOwner';
 import { ClipDetails } from './mixtape/mixtape';
 import PlaybackProgressBar from './playbackProgressBar';
 import TapeFeed from './tapeFeed';
@@ -81,6 +81,8 @@ export default function PlayerControls(props: Props) {
             player.consumeAutoplay();
         }
     });
+    // The lock screen's Next / Previous run this screen's own buttons
+    useSkipHandlers(ownerId, () => props.onNext(), () => props.onPrev());
     // Opens pages inside the current tab, keeping the tab bar
     const tabPath = useTabPath();
     const insets = useSafeAreaInsets();
