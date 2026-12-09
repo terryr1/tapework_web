@@ -57,7 +57,7 @@ export default function SearchOverlay({ user, onClose, onSelectArtist, onSelectS
     const results: Row[] = [
         ...(artists.length ? [{ kind: 'label' as const, key: 'artists-label', label: 'ARTISTS' }] : []),
         ...artists.map((artist) => ({ kind: 'artist' as const, key: 'a-' + artist.userId, artist })),
-        ...(songs.length ? [{ kind: 'label' as const, key: 'songs-label', label: 'SONGS' }] : []),
+        ...(songs.length ? [{ kind: 'label' as const, key: 'songs-label', label: 'TAPES' }] : []),
         ...songs.map((song) => ({ kind: 'song' as const, key: 's-' + song.compositeId, song })),
     ];
     const waiting = query.trim() !== debouncedQuery || isFetching;
@@ -90,7 +90,7 @@ export default function SearchOverlay({ user, onClose, onSelectArtist, onSelectS
                         style={styles.input}
                         value={query}
                         onChangeText={setQuery}
-                        placeholder="Search artists and songs"
+                        placeholder="Search artists and tapes"
                         placeholderTextColor="rgba(0,0,0,0.4)"
                         autoFocus
                         autoCapitalize="none"
@@ -118,7 +118,7 @@ export default function SearchOverlay({ user, onClose, onSelectArtist, onSelectS
                 ListEmptyComponent={
                     <View style={styles.emptyState}>
                         {query.trim().length === 0 ? (
-                            <Text style={styles.emptyText}>Find artists by name or handle, or songs by title</Text>
+                            <Text style={styles.emptyText}>Find artists by name or handle, or tapes by title</Text>
                         ) : waiting ? (
                             <ActivityIndicator color="rgba(255,255,255,0.5)" />
                         ) : (

@@ -238,7 +238,7 @@ export default function Player() {
               setReportOpen(true);
             }}
           >
-            <BoldText style={[styles.dropdownItemText, styles.dropdownItemDestructive]}>Report this song</BoldText>
+            <BoldText style={[styles.dropdownItemText, styles.dropdownItemDestructive]}>Report this tape</BoldText>
             <MaterialSymbol name="flag" size={20} color="#FF2400" />
           </Pressable>
 

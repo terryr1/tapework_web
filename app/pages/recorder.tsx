@@ -388,8 +388,8 @@ export default function Recorder(props: RecorderProps) {
     if (needsRoom && !askedForRoom.current) {
       askedForRoom.current = true;
       Alert.alert(
-        'This song is full',
-        `Songs can have up to ${MAX_LAYERS} layers. Tap a layer to remove it from your version and make room for yours.`,
+        'This tape is full',
+        `Tapes can have up to ${MAX_LAYERS} layers. Tap a layer to remove it from your version and make room for yours.`,
       );
     }
   }, [needsRoom]);
@@ -399,7 +399,7 @@ export default function Recorder(props: RecorderProps) {
     if (!layer) return;
     Alert.alert(
       'Remove this layer?',
-      `${layer.title || 'Untitled'} by ${layer.artistName || 'unknown'} won't be in your version. The original song keeps it.`,
+      `${layer.title || 'Untitled'} by ${layer.artistName || 'unknown'} won't be in your version. The original tape keeps it.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -463,7 +463,7 @@ export default function Recorder(props: RecorderProps) {
         onPrev={() => { }}
         onRecord={() => {
           if (needsRoom) {
-            Alert.alert('Make room first', `Tap a layer to remove it. Songs can have up to ${MAX_LAYERS} layers.`);
+            Alert.alert('Make room first', `Tap a layer to remove it. Tapes can have up to ${MAX_LAYERS} layers.`);
             return;
           }
           if (recorderState.isRecording) {

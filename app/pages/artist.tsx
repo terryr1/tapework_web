@@ -421,7 +421,7 @@ export default function Artist(props: ArtistProps) {
 
                 {listResponse && songs.length === 0 && (
                     <Text style={styles.emptyText}>
-                        {isLiked ? 'Tap the heart on a song to save it here' : 'No tapes yet'}
+                        {isLiked ? 'Tap the heart on a tape to save it here' : 'No tapes yet'}
                     </Text>
                 )}
 
