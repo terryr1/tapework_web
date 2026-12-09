@@ -1,4 +1,4 @@
-import { Alert, Platform, StyleSheet, TouchableOpacity } from 'react-native';
+import { ActivityIndicator, Alert, Platform, StyleSheet, TouchableOpacity } from 'react-native';
 
 // Longest recording, matching the server's limit (upload-limits.ts)
 const MAX_RECORDING_MS = 60 * 1000;
@@ -102,6 +102,8 @@ export default function Recorder(props: RecorderProps) {
   // stops, so the playback controls hide immediately, not when the mic starts
   const [takeInProgress, setTakeInProgress] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  // An upload in progress: Save shows a spinner and can't be tapped again
+  const [saving, setSaving] = useState(false);
 
   const auth = getAuth();
   // The user this screen opened with. Kept for the screen's lifetime: right
@@ -282,6 +284,10 @@ export default function Recorder(props: RecorderProps) {
     const volumes = kept.map(clip => `${clip.id}:${volumeOf(clip)}`).join(',');
     const ownVolume = volumeOf(newClipData);
 
+    // Spinner in place of Save until the upload finishes (or fails)
+    if (saving) return;
+    setSaving(true);
+
     const getUploadUrl = async () => {
       const idToken = await user.getIdToken();
 
@@ -347,7 +353,8 @@ export default function Recorder(props: RecorderProps) {
         console.error(error);
         reportError(error, { where: 'recorder upload link' });
         Alert.alert("Couldn't save your recording", 'Please check your connection and try again.');
-      });
+      })
+      .finally(() => setSaving(false));
   }
 
   // Back to wherever the recorder was opened from (feed or artist page)
@@ -359,9 +366,11 @@ export default function Recorder(props: RecorderProps) {
 
   // Save top right; dimmed and disabled until there's a take and a name
   const canSave = !!audioUri && !recorderState.isRecording && recordingName.trim().length > 0;
-  const rightContent = (<TouchableOpacity onPress={async () => await onSave()} disabled={!canSave} hitSlop={10}>
-    <Text style={[styles.headerAction, !canSave && styles.headerActionDisabled]}>Save</Text>
-  </TouchableOpacity>);
+  const rightContent = saving
+    ? <ActivityIndicator color="#FF2400" accessibilityLabel="Saving" />
+    : (<TouchableOpacity onPress={async () => await onSave()} disabled={!canSave} hitSlop={10}>
+      <Text style={[styles.headerAction, !canSave && styles.headerActionDisabled]}>Save</Text>
+    </TouchableOpacity>);
 
   const animatedStyleSong = useAnimatedStyle(() => ({
     width: 300,

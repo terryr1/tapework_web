@@ -329,17 +329,6 @@ export default function Profile() {
                     <SettingRow label="Terms of Service" onPress={() => WebBrowser.openBrowserAsync(TERMS_URL)} />
                 </View>
 
-                {/* TEMPORARY: checks crash reporting reaches Crashlytics.
-                    Remove once a test error has arrived. */}
-                <View style={styles.section}>
-                    <SettingRow
-                        label="Send test error"
-                        onPress={() => {
-                            reportError(new Error(`Crashlytics test error ${Date.now()}`), { where: 'settings test button' });
-                            Alert.alert('Test error recorded', 'Close and reopen the app to send it to Crashlytics.');
-                        }}
-                    />
-                </View>
 
                 <View style={styles.section}>
                     <SettingRow label="Sign out" destructive onPress={handleSignOut} />
