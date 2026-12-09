@@ -1,5 +1,8 @@
-// First, so Firebase (with saved sign-in) is set up before any screen uses it
+// First: crash reporting, so errors while starting up are caught too
+import { setSentryUser, wrapRoot } from '@/services/sentry';
+// Then Firebase (with saved sign-in), before any screen uses it
 import '@/services/firebase';
+import { getAuth, onAuthStateChanged } from 'firebase/auth';
 import { Quicksand_400Regular, Quicksand_600SemiBold, useFonts } from '@expo-google-fonts/dev';
 import { DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import {
@@ -42,7 +45,13 @@ focusManager.setEventListener((setFocused) => {
   return () => subscription.remove();
 });
 
-export default function RootLayout() {
+// Crash reports say which user they came from (their uid only)
+onAuthStateChanged(getAuth(), (user) => setSentryUser(user?.uid ?? null));
+
+// Wrapped so crashes while drawing any screen are reported
+export default wrapRoot(RootLayout);
+
+function RootLayout() {
   const colorScheme = useColorScheme();
   const { accentColor } = useAccentColor();
 

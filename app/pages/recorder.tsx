@@ -2,6 +2,9 @@ import { Alert, Platform, StyleSheet, TouchableOpacity } from 'react-native';
 
 // Longest recording, matching the server's limit (upload-limits.ts)
 const MAX_RECORDING_MS = 60 * 1000;
+// Most layers a song can have, your new take included (the album art's
+// largest layout; the server enforces it too)
+const MAX_LAYERS = 9;
 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
@@ -28,6 +31,7 @@ import { useGlobalAudioPlayer } from '../components/AudioPlayerContext';
 import { useAccentColor } from '../components/ColorContext';
 import Header from '../components/header';
 import { ClipDetails } from '../components/mixtape/mixtape';
+import { reportError } from '@/services/sentry';
 import PlayerControls from '../components/playerControls';
 import RecordCountdownModal from '../components/recordCountdownModal';
 import { Text } from '../components/text';
@@ -149,6 +153,7 @@ export default function Recorder(props: RecorderProps) {
       } catch (e) {
         // The mic didn't start: end the take so the controls come back
         console.warn('Failed to start recording', e);
+        reportError(e, { where: 'start recording' });
         setTakeInProgress(false);
         await setRecordingMode(false);
       }
@@ -317,7 +322,7 @@ export default function Recorder(props: RecorderProps) {
             throw new Error('no upload url');
           }
 
-          await fetch(data.uploadUrl, {
+          const put = await fetch(data.uploadUrl, {
             method: 'PUT',
             body: file.readableStream(),
             headers: {
@@ -328,13 +333,21 @@ export default function Recorder(props: RecorderProps) {
               'x-goog-meta-own-volume': ownVolume,
             },
           });
+          // fetch doesn't throw on a rejected upload, so check the status
+          if (!put.ok) throw new Error(`upload failed (${put.status}): ${(await put.text()).slice(0, 300)}`);
           setSaveSuccess(true);
 
         } catch (error) {
           console.log(error);
+          reportError(error, { where: 'recorder upload' });
+          Alert.alert("Couldn't save your recording", 'Please try again.');
         }
       })
-      .catch(error => console.error(error));
+      .catch(error => {
+        console.error(error);
+        reportError(error, { where: 'recorder upload link' });
+        Alert.alert("Couldn't save your recording", 'Please check your connection and try again.');
+      });
   }
 
   // Back to wherever the recorder was opened from (feed or artist page)
@@ -355,6 +368,39 @@ export default function Recorder(props: RecorderProps) {
     alignItems: 'flex-start',
     transform: [{ translateX: nextPageAnimationValue.value }],
   }));
+
+  // --- Songs are capped at 9 layers ---
+  // Recording over a full song: first pick a layer to take out of your
+  // version (the original song keeps it). Until then only the song's layers
+  // show, and tapping one offers to remove it.
+  const needsRoom = !isNewRecording && clipDataList.length >= MAX_LAYERS;
+  const askedForRoom = useRef(false);
+  useEffect(() => {
+    if (needsRoom && !askedForRoom.current) {
+      askedForRoom.current = true;
+      Alert.alert(
+        'This song is full',
+        `Songs can have up to ${MAX_LAYERS} layers. Tap a layer to remove it from your version and make room for yours.`,
+      );
+    }
+  }, [needsRoom]);
+
+  const confirmRemoveLayer = (index: number) => {
+    const layer = clipDataList[index];
+    if (!layer) return;
+    Alert.alert(
+      'Remove this layer?',
+      `${layer.title || 'Untitled'} by ${layer.artistName || 'unknown'} won't be in your version. The original song keeps it.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: () => setClipDataList((prev) => prev.filter((_, i) => i !== index)),
+        },
+      ],
+    );
+  };
 
   // Tile 0 is your new take; the rest are the layers you're recording over
   const updateClip = (index: number, updatedClip: ClipDetails) => {
@@ -393,7 +439,9 @@ export default function Recorder(props: RecorderProps) {
       <Header
         leftContent={leftContent}
         rightContent={rightContent}
-        centerContent={null}
+        centerContent={needsRoom
+          ? <Text style={styles.pickHint} numberOfLines={1}>Tap a layer to remove</Text>
+          : null}
         backgroundImageSource={newClipData.artUri}
         // Only as tall as its buttons; the art is centered in the space below
         style={{ flex: 0 }}
@@ -405,6 +453,10 @@ export default function Recorder(props: RecorderProps) {
         onNext={() => { }}
         onPrev={() => { }}
         onRecord={() => {
+          if (needsRoom) {
+            Alert.alert('Make room first', `Tap a layer to remove it. Songs can have up to ${MAX_LAYERS} layers.`);
+            return;
+          }
           if (recorderState.isRecording) {
             record(); // stops the take
           } else {
@@ -418,9 +470,12 @@ export default function Recorder(props: RecorderProps) {
         currentTime={player.currentTime}
         duration={player.duration}
         player={player}
-        clips={[newClipData, ...clipDataList]}
+        // A full song shows only its layers (no tile for your take yet),
+        // and a tap on one offers to remove it
+        clips={needsRoom ? clipDataList : [newClipData, ...clipDataList]}
         editOptions={{ onNameChange: (newName: string) => setRecordingName(newName), name: recordingName }}
-        updateClip={updateClip}
+        updateClip={needsRoom ? (index: number) => confirmRemoveLayer(index) : updateClip}
+        pickToRemove={needsRoom}
       />
 
     </View>
@@ -460,6 +515,10 @@ const styles = StyleSheet.create({
   },
   headerActionDisabled: {
     opacity: 0.35,
+  },
+  pickHint: {
+    color: '#fff',
+    fontSize: 14,
   },
 
   successOverlay: {

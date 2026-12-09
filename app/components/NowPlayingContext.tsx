@@ -4,6 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { User } from 'firebase/auth';
 import { loadSongInTwoSteps } from '../api/mediaCache';
 import { ApiError, getClip } from '../api/tapeworkFunctions';
+import { reportError } from '@/services/sentry';
 import { getImageUrl } from '../constants';
 import { ClipDetails } from './mixtape/mixtape';
 
@@ -70,6 +71,7 @@ export function NowPlayingProvider({ children }: { children: React.ReactNode }) 
         loadSongInTwoSteps(response.clipData, setClips as any, () => token === songToken.current)
             .catch((error) => {
                 console.warn('Could not load song', error);
+                reportError(error, { where: 'load song', songId: id });
                 if (token === songToken.current) onFail?.();
             });
         return true;

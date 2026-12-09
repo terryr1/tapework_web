@@ -13,6 +13,8 @@ type Props = {
     scrubbable?: boolean;
     // Recorder only: hold a tile and move up/down to set its volume
     adjustVolume?: boolean;
+    // Feed: press and hold a tile to open that layer's artist
+    onTileLongPress?: (index: number) => void;
 };
 
 // ref https://github.com/catalinmiron/react-native-advanced-stack-flatlist-carousel/blob/master/App.js
@@ -33,7 +35,8 @@ export default function TapeFeed(props: Props) {
                     updateClip={props.updateClip}
                     isPlaying={props.isPlaying}
                     scrubbable={props.scrubbable}
-                    adjustVolume={props.adjustVolume} />
+                    adjustVolume={props.adjustVolume}
+                    onTileLongPress={props.onTileLongPress} />
             </View>) : <></>
     );
 

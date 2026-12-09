@@ -52,6 +52,9 @@ type Props = {
     // Recorder: a take has started (record tapped, countdown running or
     // recording). Hides the playback controls until it's done.
     takeInProgress?: boolean;
+    // Recorder over a full song: tapping a tile picks it for removal, so the
+    // volume gesture is off
+    pickToRemove?: boolean;
     heights: Array<number>;
     currentTime: number;
     duration: number;
@@ -240,7 +243,13 @@ export default function PlayerControls(props: Props) {
                     updateClip={props.updateClip}
                     scrubbable={!props.isRecording}
                     // The recorder (it has the editable title): tile volumes
-                    adjustVolume={!!props.editOptions}
+                    adjustVolume={!!props.editOptions && !props.pickToRemove}
+                    // Feed (not the recorder, where holding sets volume):
+                    // hold a tile to open the artist who recorded that layer
+                    onTileLongPress={props.editOptions ? undefined : (index: number) => {
+                        const artistId = props.clips[index]?.artistId;
+                        if (artistId) router.navigate({ pathname: tabPath('artist'), params: { artistId } });
+                    }}
                     onClick={(clip: ClipDetails) => { }}
                     onCurrentlyPlayingChanged={(clip: ClipDetails) => {
 

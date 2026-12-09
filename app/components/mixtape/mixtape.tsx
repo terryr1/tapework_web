@@ -26,6 +26,8 @@ type Props = {
     scrubbable?: boolean;
     // Recorder only: hold a tile and move up/down to set its volume
     adjustVolume?: boolean;
+    // Feed: press and hold a tile to open that layer's artist
+    onTileLongPress?: (index: number) => void;
 };
 
 
@@ -44,6 +46,7 @@ export default function Mixtape(props: Props) {
                 onArtClick={props.clipDetailsList.map((clip, index) => () => {
                     props.updateClip(index, {...clip, enabled: !clip.enabled});
                 })}
+                onArtLongPress={props.onTileLongPress}
                 onVolumeChange={props.adjustVolume
                     ? (index, enabled, volume) => props.updateClip(index, { ...props.clipDetailsList[index], enabled, volume })
                     : undefined}

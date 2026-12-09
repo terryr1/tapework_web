@@ -24,6 +24,8 @@ const MAX_BAR_TILES = 9;
 type Props = {
     clipDetailsList: ClipDetails[];
     onArtClick: Function[];
+    // Press and hold a tile (feed): open that layer's artist
+    onArtLongPress?: (index: number) => void;
     style?: StyleProp<ViewStyle>;
     widthPercentage: number;
     grayscale: boolean;
@@ -191,6 +193,7 @@ export default function MixtapeArt(props: Props) {
                     <VolumeTile
                         clip={clip}
                         onToggle={() => props.onArtClick[0]()}
+                        onLongPress={props.onArtLongPress ? () => props.onArtLongPress?.(0) : undefined}
                         volumeMode={volumeMode}
                         onVolumePreview={(v) => previewVolume(0, v)}
                         onVolumeCommit={(enabled, v) => props.onVolumeChange?.(0, enabled, v)}
@@ -220,6 +223,9 @@ export default function MixtapeArt(props: Props) {
             <View style={[styles.gridContainer, { width: drawWidth, height: drawWidth, }]}>
                 {props.clipDetailsList.map((clip, index) => {
                     const pos = layout.positions[index];
+                    // No layout for a 10th tile (songs are capped at 9): skip
+                    // it rather than crash
+                    if (!pos) return null;
                     const width = cellSize * (pos.colSpan || 1);
                     const height = cellSize * (pos.rowSpan || 1);
                     const left = pos.col * cellSize;
@@ -241,6 +247,7 @@ export default function MixtapeArt(props: Props) {
                             <VolumeTile
                                 clip={clip}
                                 onToggle={() => props.onArtClick[index]()}
+                                onLongPress={props.onArtLongPress ? () => props.onArtLongPress?.(index) : undefined}
                                 volumeMode={volumeMode}
                                 onVolumePreview={(v) => previewVolume(index, v)}
                                 onVolumeCommit={(enabled, v) => props.onVolumeChange?.(index, enabled, v)}

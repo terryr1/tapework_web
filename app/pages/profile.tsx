@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { getPhotoReviewState, useUserInfo, waitForPhotoReview } from '../api/tapeworkFunctions';
+import { reportError } from '@/services/sentry';
 import { useNowPlaying } from '../components/NowPlayingContext';
 import { useGlobalAudioPlayer } from '../components/AudioPlayerContext';
 import Header from '../components/header';
@@ -118,6 +119,7 @@ export default function Profile() {
         } catch (e) {
             setCheckingPhoto(false);
             console.error('Image upload error', e);
+            reportError(e, { where: 'profile photo upload' });
             Alert.alert('Photo not updated', 'The upload failed. Please try again.');
         }
     };
@@ -166,6 +168,7 @@ export default function Profile() {
             refreshEverywhere(name.trim());
         } catch (e) {
             console.error('Save profile error', e);
+            reportError(e, { where: 'save profile' });
         } finally {
             setSaving(false);
         }

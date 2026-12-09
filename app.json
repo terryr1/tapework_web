@@ -51,6 +51,7 @@
     },
     "plugins": [
       "expo-router",
+      "@sentry/react-native/expo",
       [
         "expo-splash-screen",
         {
@@ -66,7 +67,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Allow $(PRODUCT_NAME) to access your microphone.",
+          "microphonePermission": "Tapework uses your microphone to record the layers you add to songs.",
           "recordAudioAndroid": true
         }
       ],
@@ -76,7 +77,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "The app accesses your photos to let you share them with your friends."
+          "photosPermission": "Tapework uses your photos so you can choose a profile picture."
         }
       ]
     ],
