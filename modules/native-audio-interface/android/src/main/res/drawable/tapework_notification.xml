@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status bar icon: a tape reel (white on transparent, as Android requires) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:fillColor="#FFFFFFFF"
+      android:fillType="evenOdd"
+      android:pathData="M12,2A10,10 0,1 1,12 22A10,10 0,1 1,12 2ZM12,9A3,3 0,1 0,12 15A3,3 0,1 0,12 9ZM12,4.5A1.5,1.5 0,1 0,12 7.5A1.5,1.5 0,1 0,12 4.5ZM12,16.5A1.5,1.5 0,1 0,12 19.5A1.5,1.5 0,1 0,12 16.5ZM6,10.5A1.5,1.5 0,1 0,6 13.5A1.5,1.5 0,1 0,6 10.5ZM18,10.5A1.5,1.5 0,1 0,18 13.5A1.5,1.5 0,1 0,18 10.5Z" />
+</vector>

@@ -1,2 +1,18 @@
-<manifest>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+  <uses-permission android:name="android.permission.INTERNET" />
+
+  <application>
+    <!-- Keeps music playing with the screen off; shows the media notification -->
+    <service
+      android:name="expo.modules.nativeaudiointerface.TapePlaybackService"
+      android:exported="false"
+      android:foregroundServiceType="mediaPlayback" />
+
+    <!-- The media notification's buttons -->
+    <receiver
+      android:name="expo.modules.nativeaudiointerface.TapeMediaActionReceiver"
+      android:exported="false" />
+  </application>
 </manifest>

@@ -23,6 +23,8 @@ Usage:
     python3 scripts/make-app-icon.py layered <Quicksand_600SemiBold.ttf> <output AppIcon.icon dir>
     python3 scripts/make-app-icon.py splash  <Quicksand_600SemiBold.ttf> assets/images/splash-icon.png
            (launch screen: red reel, white letters, transparent; shown on black)
+    python3 scripts/make-app-icon.py android <Quicksand_600SemiBold.ttf> assets/images/android-icon-foreground.png
+           (Android adaptive icon foreground; app.json adds the red background)
 
 Needs Pillow (pip install pillow). The font comes from the
 @expo-google-fonts/quicksand npm package (600SemiBold/Quicksand_600SemiBold.ttf).
@@ -158,6 +160,24 @@ def make_splash(font_path: str, out_path: str) -> None:
     print(f"Wrote {out_path} ({splash.width}x{splash.height})")
 
 
+def make_android(font_path: str, out_path: str) -> None:
+    """Android adaptive icon foreground: the black reel and white letters on
+    transparency. app.json sets the red background. Android shows the middle
+    72 of the 108dp canvas (and may crop it to a circle of 66dp), so the reel
+    is shrunk to the same share of the visible icon as on iOS."""
+    reel, letters = draw_reel_and_letters(font_path)
+    layer = Image.new("RGBA", reel.size, (0, 0, 0, 0))
+    layer.alpha_composite(reel)
+    layer.alpha_composite(letters)
+    visible = ICON_SIZE * 72 / 108
+    shrunk = layer.resize((int(visible), int(visible)), Image.LANCZOS)
+    foreground = Image.new("RGBA", (ICON_SIZE, ICON_SIZE), (0, 0, 0, 0))
+    offset = (ICON_SIZE - shrunk.width) // 2
+    foreground.alpha_composite(shrunk, (offset, offset))
+    foreground.save(out_path, "PNG")
+    print(f"Wrote {out_path} ({ICON_SIZE}x{ICON_SIZE})")
+
+
 def srgb(rgb) -> str:
     """Icon Composer color string, e.g. srgb:1.00000,0.14118,0.00000,1.00000"""
     r, g, b = (component / 255 for component in rgb)
@@ -206,7 +226,7 @@ def make_layered(font_path: str, out_dir: str) -> None:
 
 
 if __name__ == "__main__":
-    modes = {"flat": make_flat, "layered": make_layered, "splash": make_splash}
+    modes = {"flat": make_flat, "layered": make_layered, "splash": make_splash, "android": make_android}
     if len(sys.argv) != 4 or sys.argv[1] not in modes:
         sys.exit(__doc__)
     mode, font, out = sys.argv[1:]

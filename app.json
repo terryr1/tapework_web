@@ -33,8 +33,14 @@
       }
     },
     "android": {
+      "package": "com.tapework",
+      "runtimeVersion": {
+        "policy": "fingerprint"
+      },
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE"
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "backgroundColor": "#FF2400"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
@@ -43,8 +49,7 @@
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
-      ],
-      "package": "com.tapework"
+      ]
     },
     "web": {
       "output": "static",

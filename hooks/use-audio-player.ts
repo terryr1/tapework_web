@@ -2,12 +2,12 @@ import { NativeAudioInterfaceModule } from '@/modules/native-audio-interface';
 import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
-// Audible reel scrubbing is only implemented in the iOS native module. It
-// also needs a native build that includes it: an older installed build has
-// the new JS but not the new Swift functions. Everywhere it's missing, the
-// reel still moves the playhead and seeks on release.
+// Audible reel scrubbing is in the iOS and Android native modules. It also
+// needs a native build that includes it: an older installed build has the
+// new JS but not the new native functions. Everywhere it's missing, the reel
+// still moves the playhead and seeks on release.
 const supportsAudioScrub =
-  Platform.OS === 'ios' &&
+  Platform.OS !== 'web' &&
   typeof NativeAudioInterfaceModule.beginScrub === 'function' &&
   typeof NativeAudioInterfaceModule.scrubTo === 'function' &&
   typeof NativeAudioInterfaceModule.endScrub === 'function';

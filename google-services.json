@@ -1,0 +1,46 @@
+{
+  "project_info": {
+    "project_number": "531944033263",
+    "project_id": "tapework-4d285",
+    "storage_bucket": "tapework-4d285.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:531944033263:android:e67bcb5531ddeea19cc41a",
+        "android_client_info": {
+          "package_name": "com.tapework"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "531944033263-7e71ejkhdbfoibq8ul91570h6iloh14n.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAGUTO1eDz1kHe4tb_SWtm3PhiDEwNL4Bk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "531944033263-7e71ejkhdbfoibq8ul91570h6iloh14n.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "531944033263-eahkorh3di7ibgk7voro4433m8b52tb1.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.tapework"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
