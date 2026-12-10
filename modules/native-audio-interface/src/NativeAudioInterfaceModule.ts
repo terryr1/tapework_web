@@ -1,6 +1,6 @@
 import { NativeModule, requireNativeModule } from 'expo';
 
-import { NativeAudioInterfaceModuleEvents } from './NativeAudioInterface.types';
+import { NativeAudioInterfaceModuleEvents, RecordingInput } from './NativeAudioInterface.types';
 
 declare class NativeAudioInterfaceModule extends NativeModule<NativeAudioInterfaceModuleEvents> {
   PI: number;
@@ -37,6 +37,19 @@ declare class NativeAudioInterfaceModule extends NativeModule<NativeAudioInterfa
   updateNowPlaying?(elapsed: number, isPlaying: boolean): void;
   clearNowPlaying?(): void;
   setTrackBandsEnabled?(enabled: boolean): void;
+  // Recording (the recorder page). Only in builds made after they were added.
+  // enterRecordMode while the recorder is open (with the chosen mic id, see
+  // getInputs), prepareRecording before the count-in, startRecording right
+  // before the tape plays, stopRecording for the files (raw, and with
+  // background noise reduced).
+  enterRecordMode?(inputId: string): Promise<void>;
+  exitRecordMode?(): Promise<void>;
+  getInputs?(): Promise<RecordingInput[]>;
+  prepareRecording?(): Promise<void>;
+  startRecording?(): void;
+  getRecordingTime?(): number;
+  stopRecording?(): Promise<{ raw: string; clean?: string; duration: number } | null>;
+  cancelRecording?(): void;
   getDominantColor(imageUri: string): Promise<string>;
   toggleTrack(index: number, enabled: boolean): Promise<void>;
   // Reel scrubbing (iOS only). rate is signed speed: 1 = normal forward, -1 = normal backward.

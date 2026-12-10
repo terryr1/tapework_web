@@ -11,6 +11,21 @@ import os.log
 public class NativeAudioInterfaceModule: Module {
     private let engine = AVAudioEngine()
     private var tape: TapeSourceEngine?
+    private let recorder = TapeRecorder()
+
+    // MARK: - Recording session (see RecordSession.swift)
+
+    /// Play-and-record with the chosen mic, for as long as the recorder is open
+    private func enterRecordMode(_ inputId: String) throws {
+        try RecordSession.enter(inputId)
+        ensureEngineRunning()
+    }
+
+    private func exitRecordMode() {
+        recorder.cancel()
+        RecordSession.exit()
+        ensureEngineRunning()
+    }
 
     // MARK: - Setup
 
@@ -215,6 +230,56 @@ public class NativeAudioInterfaceModule: Module {
                 MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
                 MPNowPlayingInfoCenter.default().playbackState = .stopped
             }
+        }
+
+        // MARK: Recording
+
+        /// The recorder opened (or its mic changed): play-and-record with that
+        /// mic until exitRecordMode. Playback keeps going through it.
+        AsyncFunction("enterRecordMode") { (inputId: String) in
+            try self.enterRecordMode(inputId)
+        }.runOnQueue(.main)
+
+        /// The recorder closed: back to playback only
+        AsyncFunction("exitRecordMode") {
+            self.exitRecordMode()
+        }.runOnQueue(.main)
+
+        /// The mics to choose from: [{ id, name, kind, active }]. Only
+        /// complete while in record mode.
+        AsyncFunction("getInputs") { () -> [[String: Any]] in
+            RecordSession.listInputs()
+        }.runOnQueue(.main)
+
+        /// Start listening, before the count-in (the quiet while you wait is
+        /// kept as a sample of the room's background noise)
+        AsyncFunction("prepareRecording") {
+            try self.recorder.prepare()
+        }.runOnQueue(.main)
+
+        /// The take starts now. Call right before the tape starts playing:
+        /// the take is lined up with what you hear.
+        Function("startRecording") {
+            self.recorder.start()
+        }
+
+        /// Seconds recorded so far in this take
+        Function("getRecordingTime") { () -> Double in
+            self.recorder.takeSeconds
+        }
+
+        /// Stop and save the take: { raw, clean, duration }. `clean` is the
+        /// take with background noise reduced (null if that failed).
+        AsyncFunction("stopRecording") { () -> [String: Any]? in
+            guard let result = self.recorder.stop() else { return nil }
+            var out: [String: Any] = ["raw": result.rawUri, "duration": result.duration]
+            if let clean = result.cleanUri { out["clean"] = clean }
+            return out
+        }
+
+        /// Stop without keeping anything (leaving mid-take)
+        Function("cancelRecording") {
+            self.recorder.cancel()
         }
 
         // MARK: Loading

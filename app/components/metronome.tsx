@@ -3,11 +3,10 @@ import { AudioPlayer, createAudioPlayer } from 'expo-audio';
 import { File, Paths } from 'expo-file-system';
 import * as Haptics from 'expo-haptics';
 import React, { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import MaterialSwitch from './materialSwitch';
 import { MaterialSymbol } from './materialSymbols';
 import { BoldText, Text } from './text';
-import { useTutorialTarget } from './tutorial';
 
 /**
  * The recorder's metronome: a click on every beat (beat 1 of each bar of 4
@@ -188,60 +187,31 @@ export function useMetronomeClicks(active: boolean, bpm: number, start: { beat: 
     return { time };
 }
 
-type ButtonProps = {
+type ControlsProps = {
     on: boolean;
     bpm: number;
     onChangeOn: (on: boolean) => void;
     onChangeBpm: (bpm: number) => void;
-    disabled?: boolean;
 };
 
-/** Header button (metronome icon and BPM) that opens the metronome settings */
-export function MetronomeButton({ on, bpm, onChangeOn, onChangeBpm, disabled }: ButtonProps) {
-    const target = useTutorialTarget('metronome');
-    const [open, setOpen] = useState(false);
-    const [anchor, setAnchor] = useState({ x: 0, y: 0, width: 0, height: 0 });
-
-    const openPanel = () => {
-        target.current?.measureInWindow((x, y, width, height) => {
-            setAnchor({ x, y, width, height });
-            setOpen(true);
-        });
-    };
-
+/** The metronome's section of the recorder settings: on/off and BPM */
+export function MetronomeControls({ on, bpm, onChangeOn, onChangeBpm }: ControlsProps) {
     return (
-        <>
-            <Pressable
-                ref={target}
-                onPress={openPanel}
-                disabled={disabled}
-                hitSlop={8}
-                accessibilityLabel={on ? `Metronome on, ${bpm} BPM` : 'Metronome off'}
-                style={[styles.pill, on && styles.pillOn, disabled && { opacity: 0.35 }]}
-            >
-                <MaterialSymbol name="cadence" size={18} color={on ? '#fff' : 'rgba(255,255,255,0.6)'} />
-                <BoldText style={[styles.pillText, !on && styles.pillTextOff]}>{bpm}</BoldText>
-            </Pressable>
-
-            <Modal transparent visible={open} animationType="fade" onRequestClose={() => setOpen(false)}>
-                <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />
-                <View style={[styles.panel, { top: anchor.y + anchor.height + 10 }]}>
-                    <View style={styles.row}>
-                        <BoldText style={styles.panelTitle}>Metronome</BoldText>
-                        <MaterialSwitch value={on} onValueChange={onChangeOn} accessibilityLabel="Metronome" />
-                    </View>
-                    <View style={[styles.bpmRow, !on && { opacity: 0.5 }]}>
-                        <Stepper symbol="remove" onStep={() => onChangeBpm(bpm - 1)} bpm={bpm} label="Slower" />
-                        <View style={styles.bpmValue}>
-                            <BoldText style={styles.bpmNumber}>{bpm}</BoldText>
-                            <Text style={styles.bpmUnit}>BPM</Text>
-                        </View>
-                        <Stepper symbol="add" onStep={() => onChangeBpm(bpm + 1)} bpm={bpm} label="Faster" />
-                    </View>
-                    <Text style={styles.hint}>Counts you in and clicks while you record. Wear headphones so it isn't recorded.</Text>
+        <View>
+            <View style={styles.row}>
+                <BoldText style={styles.panelTitle}>Metronome</BoldText>
+                <MaterialSwitch value={on} onValueChange={onChangeOn} accessibilityLabel="Metronome" />
+            </View>
+            <View style={[styles.bpmRow, !on && { opacity: 0.5 }]}>
+                <Stepper symbol="remove" onStep={() => onChangeBpm(bpm - 1)} bpm={bpm} label="Slower" />
+                <View style={styles.bpmValue}>
+                    <BoldText style={styles.bpmNumber}>{bpm}</BoldText>
+                    <Text style={styles.bpmUnit}>BPM</Text>
                 </View>
-            </Modal>
-        </>
+                <Stepper symbol="add" onStep={() => onChangeBpm(bpm + 1)} bpm={bpm} label="Faster" />
+            </View>
+            <Text style={styles.hint}>Counts you in and clicks while you record. Wear headphones so it isn't recorded.</Text>
+        </View>
     );
 }
 

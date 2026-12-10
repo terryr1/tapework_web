@@ -10,14 +10,9 @@ const MAX_LAYERS = 9;
 const COUNT_IN_START_BEAT = 1;
 
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {
-  AudioModule,
-  RecordingPresets,
-  setAudioModeAsync,
-  useAudioRecorder,
-  useAudioRecorderState
-} from 'expo-audio';
+import { AudioModule } from 'expo-audio';
 import { File } from 'expo-file-system';
+import { NativeAudioInterfaceModule as NativeAudio } from '@/modules/native-audio-interface';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
 import { fetch } from 'expo/fetch';
@@ -41,7 +36,8 @@ import RecordCountdownModal from '../components/recordCountdownModal';
 import { Text } from '../components/text';
 import { getImageUrl, iconSize, textColor } from '../constants';
 import { MaterialSymbol, SYMBOL_SIZE } from '../components/materialSymbols';
-import { MetronomeButton, useMetronomeClicks, useMetronomeSettings } from '../components/metronome';
+import { useMetronomeClicks, useMetronomeSettings } from '../components/metronome';
+import { RecorderSettingsButton, useRecorderSettings } from '../components/recorderSettings';
 import { TutorialProvider, TutorialStep } from '../components/tutorial';
 
 // First-time walkthrough of the recorder
@@ -62,9 +58,9 @@ const RECORDER_TUTORIAL: TutorialStep[] = [
     body: "Put headphones on before you record, so the mic only hears you and not the other layers. A quiet room helps too.",
   },
   {
-    target: 'metronome',
-    title: 'Keep time with the metronome',
-    body: 'Tap here to turn on the metronome and set the BPM with − and +. It counts you in and clicks while you record, and is never saved in your tape.',
+    target: 'settings',
+    title: 'Recording settings',
+    body: 'Tap here to choose your mic, turn background noise reduction on or off, and set up the metronome. After a take, switch noise reduction to hear the difference before you save.',
   },
 ];
 
@@ -73,27 +69,11 @@ export const GROUP_QUANTITY = 32;
 export const PLAYER_WIDTH = 250;
 const scale = Platform.OS === 'android' ? .5 : 1;
 
-// iOS sends audio to the earpiece in recording mode, so switch to it only
-// while a take is being recorded, and back to playback mode right after.
-// The app starts in playback mode (the audio module sets it at launch).
-let inRecordingMode = false;
-const setRecordingMode = async (recording: boolean) => {
-  // Only touch the audio session when the mode actually changes. Each change
-  // can make iOS restart the audio engine on the main thread, which froze the
-  // previous screen on display while the recorder was opening.
-  if (recording === inRecordingMode) return;
-  inRecordingMode = recording;
-  try {
-    await setAudioModeAsync({
-      playsInSilentMode: true,
-      allowsRecording: recording,
-      // Keep playing when the app is in the background or the phone locks
-      shouldPlayInBackground: true,
-    });
-  } catch (e) {
-    console.warn('Failed to set audio mode', e);
-  }
-};
+// Recording runs in the app's own audio module (with the mic you choose and
+// background noise reduction). While the recorder is open the audio session
+// is in play-and-record mode with that mic; playback goes to the speaker or
+// your headphones as usual, at full quality unless the mic is a Bluetooth
+// headset's. Closing the recorder goes back to playback only.
 
 export interface RecorderProps {
   baseCompositeId: string,
@@ -102,16 +82,19 @@ export interface RecorderProps {
 
 export default function Recorder(props: RecorderProps) {
 
-  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   // Starts empty so the title bubble shows its "Name your recording" placeholder
   const [recordingName, setRecordingName] = useState<string>('');
-  const [audioUri, setAudioUri] = useState('');
-  const recorderState = useAudioRecorderState(audioRecorder);
+  // The take's files: as recorded, and with background noise reduced
+  const [takeFiles, setTakeFiles] = useState<{ raw: string; clean?: string } | null>(null);
+  const [isRecording, setIsRecording] = useState(false);
+  // Mic and noise reduction
+  const settings = useRecorderSettings();
+  // The take you hear (and save): cleaned up when noise reduction is on
+  const audioUri = takeFiles ? (settings.denoise && takeFiles.clean ? takeFiles.clean : takeFiles.raw) : '';
   const player = useGlobalAudioPlayer();
   const nextPageAnimationValue = useSharedValue(0);
   const { accentColor } = useAccentColor();
   const [playing, setPlaying] = useState(false);
-  const [heightSet, setHeightSet] = useState([[0, 0, 0, 0, 0, 0, 0]]);
   const router = useRouter();
   // newRecording "1": start blank. Otherwise record over a song: compositeId
   // if given (feed or artist page's current song), else the feed's song.
@@ -147,7 +130,7 @@ export default function Recorder(props: RecorderProps) {
   const [countedIn, setCountedIn] = useState(false);
   const metronomeClock = useMetronomeClicks(
     // Only for a take (its count-in included), not when playing back
-    metronome.on && isFocused && (countedIn || recorderState.isRecording),
+    metronome.on && isFocused && (countedIn || isRecording),
     metronome.bpm,
     { beat: COUNT_IN_START_BEAT, key: countInKey },
   );
@@ -173,9 +156,10 @@ export default function Recorder(props: RecorderProps) {
     data: userResponse,
   } = useUserInfo(user);
 
-  const play = async () => {
-    player.currentTime > 0 ? await player.resume() :
-      await player.play(clipDataList.map(clip => new URL(clip.streamUri).pathname), clipDataList.map(clip => clip.enabled));
+  // A take always plays the layers from the top, so it lines up with them
+  // when saved (resuming mid-song would put it out of place)
+  const playFromStart = async () => {
+    await player.play();
   }
 
   //loop length is player.duration
@@ -189,48 +173,50 @@ export default function Recorder(props: RecorderProps) {
   // take, so after recording it muted the wrong ones.)
 
   // The mic didn't start: end the take so the controls come back
-  const takeFailed = async (e: unknown) => {
+  const takeFailed = (e: unknown) => {
     console.warn('Failed to start recording', e);
     reportError(e, { where: 'start recording' });
+    NativeAudio.cancelRecording?.();
     setTakeInProgress(false);
     setCountedIn(false);
     setModalVisible(false);
+    setIsRecording(false);
     // Your previous take is still the one you have: hear it again
     if (newClipData.streamUri) player.toggleTrack(0, newClipData.enabled && (newClipData.volume ?? 1) > 0);
-    await setRecordingMode(false);
+    Alert.alert("Couldn't start recording", 'Check that Tapework can use the microphone, then try again.');
   };
 
-  // Before the 3-2-1: switch to recording mode and get the mic ready, so
-  // the take can start right on the count's last beat. (Switching modes can
-  // briefly interrupt audio, so it happens before the metronome counts in.)
-  // Recording mode only for the length of the take: on iOS it routes
-  // playback to the earpiece, so it must not stay on afterwards.
+  // Before the 3-2-1: start listening, so the take can start right on the
+  // count's last beat, and the quiet while you wait is a sample of the
+  // room's background noise for the noise reduction
   const prepareTake = async () => {
     try {
       // Recording again: silence your previous take (always the first loaded
       // track) so you only hear the layers. The new take replaces it.
       if (newClipData.streamUri) await player.toggleTrack(0, false);
-      await setRecordingMode(true);
-      await audioRecorder.prepareToRecordAsync({ isMeteringEnabled: true, ...RecordingPresets.HIGH_QUALITY });
+      if (!NativeAudio.prepareRecording) throw new Error('This app build cannot record');
+      await NativeAudio.prepareRecording();
       return true;
     } catch (e) {
-      await takeFailed(e);
+      takeFailed(e);
       return false;
     }
   };
 
-  // When the countdown ends: record, with the layers playing
+  // When the countdown ends: record, with the layers playing from the top.
+  // startRecording right before play, so the take lines up with them.
   const startTake = () => {
     try {
-      audioRecorder.record();
-      play();
+      NativeAudio.startRecording?.();
+      playFromStart();
+      setIsRecording(true);
     } catch (e) {
       takeFailed(e);
     }
   };
 
   const record = async () => {
-    if (recorderState.isRecording) {
+    if (isRecording) {
       stopRecording();
     }
   };
@@ -238,65 +224,66 @@ export default function Recorder(props: RecorderProps) {
   // Recordings are capped at 60 seconds: the take stops itself there (the
   // server also rejects anything longer)
   useEffect(() => {
-    if (recorderState.isRecording && (recorderState.durationMillis ?? 0) >= MAX_RECORDING_MS) {
-      stopRecording();
-    }
-  }, [recorderState.isRecording, recorderState.durationMillis]);
+    if (!isRecording) return;
+    const timer = setInterval(() => {
+      if ((NativeAudio.getRecordingTime?.() ?? 0) * 1000 >= MAX_RECORDING_MS) stopRecording();
+    }, 200);
+    return () => clearInterval(timer);
+  }, [isRecording]);
 
-  useEffect(() => {
-    if (recorderState.metering) {
-      const level = Math.max(-50, recorderState.metering);
-      // Convert to 0–1 range
-      const normalized = (level + 50) / 50;
-
-      setHeightSet([[0, 0, 0, normalized * 50, 0, 0, 0]]);
-    }
-  }, [recorderState.metering]);
-
-
+  const stopping = useRef(false);
   const stopRecording = async () => {
+    if (stopping.current) return;
+    stopping.current = true;
     // The take is over: playback controls come back once the take has loaded
     setTakeInProgress(false);
     setCountedIn(false);
-    // The recording will be available on `audioRecorder.uri`.
-    await audioRecorder.stop();
-    // Back to playback mode so previews and the feed use the speaker again
-    await setRecordingMode(false);
-
-    if (audioRecorder.uri) {
-      setAudioUri(audioRecorder.uri);
-
-      setNewClipData({
-        ...newClipData,
-        streamUri: audioRecorder.uri,
-      })
+    setIsRecording(false);
+    try {
+      // Writes the take as recorded and with background noise reduced
+      const files = await NativeAudio.stopRecording?.();
+      if (files?.raw) setTakeFiles({ raw: files.raw, clean: files.clean });
+    } catch (e) {
+      reportError(e, { where: 'stop recording' });
+      Alert.alert("Couldn't save the take", 'Please try recording again.');
+    } finally {
+      stopping.current = false;
     }
-    setHeightSet([[0, 0, 0, 0, 0, 0, 0]]);
   };
+
+  // The take on your tile: switching noise reduction swaps between the two
+  // files straight away, so you can hear the difference before saving
+  useEffect(() => {
+    if (!audioUri) return;
+    setNewClipData((prev) => ({ ...prev, streamUri: audioUri }));
+  }, [audioUri]);
+
+  // While the recorder is open: record mode with your chosen mic (again
+  // whenever you pick another one)
+  const [micReady, setMicReady] = useState(false);
+  useEffect(() => {
+    if (!settings.loaded || !micReady) return;
+    NativeAudio.enterRecordMode?.(settings.micId).catch((e) => console.warn('Could not switch mic', e));
+  }, [settings.loaded, micReady, settings.micId]);
 
   useEffect(() => {
     // Let the screen draw first, then check the mic permission (the feed
-    // already asked, so this is normally instant). Playback mode is already
-    // on; record() switches to recording mode only for the length of a take.
+    // already asked, so this is normally instant) and switch to record mode
     const frame = requestAnimationFrame(async () => {
       const status = await AudioModule.requestRecordingPermissionsAsync();
       if (!status.granted) {
         alert('Permission to access microphone was denied');
+        return;
       }
+      setMicReady(true);
     });
 
-    // Leaving the screen (even mid-take): stop recording and restore playback
-    // mode, or the feed keeps playing through the earpiece.
+    // Leaving the screen (even mid-take): stop recording and go back to
+    // playback only
     return () => {
       cancelAnimationFrame(frame);
-      // The recorder hook may already have released its native object by
-      // the time this cleanup runs, so a synchronous throw is possible here.
-      try {
-        if (audioRecorder.isRecording) {
-          audioRecorder.stop().catch(() => { });
-        }
-      } catch (e) { }
-      setRecordingMode(false);
+      NativeAudio.cancelRecording?.();
+      NativeAudio.exitRecordMode?.().catch(() => { });
     };
   }, []);
 
@@ -439,7 +426,7 @@ export default function Recorder(props: RecorderProps) {
   </TouchableOpacity>);
 
   // Save top right; dimmed and disabled until there's a take and a name
-  const canSave = !!audioUri && !recorderState.isRecording && recordingName.trim().length > 0;
+  const canSave = !!audioUri && !isRecording && recordingName.trim().length > 0;
   const rightContent = saving
     ? <ActivityIndicator color="#FF2400" accessibilityLabel="Saving" />
     : (<TouchableOpacity onPress={async () => await onSave()} disabled={!canSave} hitSlop={10}>
@@ -521,7 +508,7 @@ export default function Recorder(props: RecorderProps) {
             <TouchableOpacity style={styles.successSecondary} onPress={() => router.navigate('/feed')}>
               <Text style={styles.successSecondaryText}>Back to feed</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.successPrimary} onPress={() => { setSaveSuccess(false); setAudioUri(''); }}>
+            <TouchableOpacity style={styles.successPrimary} onPress={() => { setSaveSuccess(false); setTakeFiles(null); }}>
               <Text style={styles.successPrimaryText}>Record more</Text>
             </TouchableOpacity>
           </View>
@@ -534,12 +521,13 @@ export default function Recorder(props: RecorderProps) {
         centerContent={needsRoom
           ? <Text style={styles.pickHint} numberOfLines={1}>Tap a layer to remove</Text>
           : (
-            <MetronomeButton
-              on={metronome.on}
-              bpm={metronome.bpm}
-              onChangeOn={metronome.setOn}
-              onChangeBpm={metronome.setBpm}
-              disabled={recorderState.isRecording}
+            <RecorderSettingsButton
+              micId={settings.micId}
+              onChangeMic={settings.setMicId}
+              denoise={settings.denoise}
+              onChangeDenoise={settings.setDenoise}
+              metronome={metronome}
+              disabled={isRecording || takeInProgress}
             />
           )}
         backgroundImageSource={newClipData.artUri}
@@ -557,7 +545,7 @@ export default function Recorder(props: RecorderProps) {
             Alert.alert('Make room first', `Tap a layer to remove it. Tapes can have up to ${MAX_LAYERS} layers.`);
             return;
           }
-          if (recorderState.isRecording) {
+          if (isRecording) {
             record(); // stops the take
           } else if (!takeInProgress) {
             setTakeInProgress(true); // hide playback right away, before the countdown
@@ -571,9 +559,9 @@ export default function Recorder(props: RecorderProps) {
             });
           }
         }}
-        isRecording={recorderState.isRecording}
+        isRecording={isRecording}
         takeInProgress={takeInProgress}
-        heights={heightSet[0]}
+        heights={[]}
         currentTime={player.currentTime}
         duration={player.duration}
         player={player}
