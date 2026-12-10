@@ -22,6 +22,8 @@ import { useGlobalAudioPlayer } from '../AudioPlayerContext';
 const MAX_BAR_TILES = 9;
 
 type Props = {
+    // The art itself, for the first-time tips to highlight
+    targetRef?: React.RefObject<View | null>;
     clipDetailsList: ClipDetails[];
     onArtClick: Function[];
     // Press and hold a tile (feed): open that layer's artist
@@ -188,8 +190,11 @@ export default function MixtapeArt(props: Props) {
     if (props.clipDetailsList.length === 1) {
         const clip = props.clipDetailsList[0];
         return (
-            <View style={[styles.container, props.style]}>
-                <View style={{ borderRadius: 5, overflow: 'hidden' }}>
+            <View ref={props.targetRef} collapsable={false} style={[styles.container, props.style]}>
+                {/* Sized like the grid's tiles: the recorder's volume tile
+                    fills its parent, and an unsized parent left it (and the
+                    reel centered on it) out of line */}
+                <View style={{ width: drawWidth, height: drawWidth, borderRadius: 5, overflow: 'hidden' }}>
                     <VolumeTile
                         clip={clip}
                         onToggle={() => props.onArtClick[0]()}
@@ -219,7 +224,7 @@ export default function MixtapeArt(props: Props) {
 
     // Multiple images - use grid layout
     return (
-        <View style={[styles.container, props.style]}>
+        <View ref={props.targetRef} collapsable={false} style={[styles.container, props.style]}>
             <View style={[styles.gridContainer, { width: drawWidth, height: drawWidth, }]}>
                 {props.clipDetailsList.map((clip, index) => {
                     const pos = layout.positions[index];

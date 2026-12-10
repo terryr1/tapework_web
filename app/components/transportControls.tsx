@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { StyleProp, StyleSheet, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { iconSize } from '../constants';
 import { MaterialSymbol } from './materialSymbols';
+import { useTutorialTarget } from './tutorial';
 
 const recorderColor = '#FF2400';
 
@@ -73,6 +74,9 @@ export default function TransportControls(props: Props) {
     // heart toggles locally so it can be tried out (it resets on reload).
     const [previewLiked, setPreviewLiked] = useState(false);
     const liked = props.liked ?? previewLiked;
+    // What the first-time tips point at
+    const recordTarget = useTutorialTarget('record');
+    const likeTarget = useTutorialTarget('like');
 
     // Recorder layout: prev, next and add are all hidden
     const recorderLayout =
@@ -89,7 +93,7 @@ export default function TransportControls(props: Props) {
             <View style={[styles.row, props.style]}>
                 <View style={styles.slot} />
                 <View style={styles.slot} />
-                <TouchableOpacity style={[styles.playSlot, styles.floating]} onPress={props.onRecord}>
+                <TouchableOpacity ref={recordTarget} style={[styles.playSlot, styles.floating]} onPress={props.onRecord}>
                     <RecordShutter size="large" isRecording={props.isRecording} />
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -111,7 +115,7 @@ export default function TransportControls(props: Props) {
 
     return (
         <View style={[styles.row, props.style]}>
-            <TouchableOpacity style={[styles.slot, styles.floating]} onPress={props.onRecord} hitSlop={8}>
+            <TouchableOpacity ref={recordTarget} style={[styles.slot, styles.floating]} onPress={props.onRecord} hitSlop={8}>
                 <RecordShutter size="small" isRecording={props.isRecording} />
             </TouchableOpacity>
 
@@ -147,6 +151,7 @@ export default function TransportControls(props: Props) {
 
             {/* Like: outline heart, filled white once liked */}
             <TouchableOpacity
+                ref={likeTarget}
                 style={[styles.slot, hiddenSlot(props.show?.add)]}
                 disabled={props.show?.add === false}
                 onPress={() => {

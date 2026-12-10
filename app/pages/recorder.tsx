@@ -5,6 +5,9 @@ const MAX_RECORDING_MS = 60 * 1000;
 // Most layers a song can have, your new take included (the album art's
 // largest layout; the server enforces it too)
 const MAX_LAYERS = 9;
+// The metronome's count-in starts on beat 2 of a bar (beat 1 is beat 0), so
+// 3, 2, 1 fall on beats 2-4 and the take starts on the next downbeat
+const COUNT_IN_START_BEAT = 1;
 
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
@@ -16,6 +19,7 @@ import {
 } from 'expo-audio';
 import { File } from 'expo-file-system';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useIsFocused } from '@react-navigation/native';
 import { fetch } from 'expo/fetch';
 import { getAuth } from 'firebase/auth';
 import { useEffect, useRef, useState } from 'react';
@@ -37,6 +41,32 @@ import RecordCountdownModal from '../components/recordCountdownModal';
 import { Text } from '../components/text';
 import { getImageUrl, iconSize, textColor } from '../constants';
 import { MaterialSymbol, SYMBOL_SIZE } from '../components/materialSymbols';
+import { MetronomeButton, useMetronomeClicks, useMetronomeSettings } from '../components/metronome';
+import { TutorialProvider, TutorialStep } from '../components/tutorial';
+
+// First-time walkthrough of the recorder
+const RECORDER_TUTORIAL: TutorialStep[] = [
+  {
+    target: 'art',
+    title: 'Pick your layers',
+    body: "Tap a tile to turn that layer on or off. Layers that are off when you save are left out of your new tape.",
+  },
+  {
+    target: 'art',
+    title: 'Set each layer\'s volume',
+    body: 'Press and hold a tile, then slide up or down to make that layer louder or quieter. Your mix is saved with the tape.',
+  },
+  {
+    target: 'record',
+    title: 'Wear headphones',
+    body: "Put headphones on before you record, so the mic only hears you and not the other layers. A quiet room helps too.",
+  },
+  {
+    target: 'metronome',
+    title: 'Keep time with the metronome',
+    body: 'Tap here to turn on the metronome and set the BPM with − and +. It counts you in and clicks while you record, and is never saved in your tape.',
+  },
+];
 
 export const FFT_SIZE = 512;
 export const GROUP_QUANTITY = 32;
@@ -105,6 +135,23 @@ export default function Recorder(props: RecorderProps) {
   // An upload in progress: Save shows a spinner and can't be tapped again
   const [saving, setSaving] = useState(false);
 
+  // Metronome: only while recording. It counts in during the 3-2-1 and
+  // keeps going through the take. Never saved into the tape.
+  const metronome = useMetronomeSettings();
+  const isFocused = useIsFocused();
+  // Each take restarts the clicks one beat into a bar: the 3-2-1 lands on
+  // beats 2, 3 and 4, and the take starts on the next bar's beat 1
+  const [countInKey, setCountInKey] = useState(0);
+  // From the count-in until the take stops, so the clicks carry straight on
+  // from the 3-2-1 into the take without a restart
+  const [countedIn, setCountedIn] = useState(false);
+  const metronomeClock = useMetronomeClicks(
+    // Only for a take (its count-in included), not when playing back
+    metronome.on && isFocused && (countedIn || recorderState.isRecording),
+    metronome.bpm,
+    { beat: COUNT_IN_START_BEAT, key: countInKey },
+  );
+
   const auth = getAuth();
   // The user this screen opened with. Kept for the screen's lifetime: right
   // after sign-out the screen can render once more before it closes, and
@@ -141,24 +188,50 @@ export default function Recorder(props: RecorderProps) {
   // track each tile is. A second copy here counted tracks without the new
   // take, so after recording it muted the wrong ones.)
 
+  // The mic didn't start: end the take so the controls come back
+  const takeFailed = async (e: unknown) => {
+    console.warn('Failed to start recording', e);
+    reportError(e, { where: 'start recording' });
+    setTakeInProgress(false);
+    setCountedIn(false);
+    setModalVisible(false);
+    // Your previous take is still the one you have: hear it again
+    if (newClipData.streamUri) player.toggleTrack(0, newClipData.enabled && (newClipData.volume ?? 1) > 0);
+    await setRecordingMode(false);
+  };
+
+  // Before the 3-2-1: switch to recording mode and get the mic ready, so
+  // the take can start right on the count's last beat. (Switching modes can
+  // briefly interrupt audio, so it happens before the metronome counts in.)
+  // Recording mode only for the length of the take: on iOS it routes
+  // playback to the earpiece, so it must not stay on afterwards.
+  const prepareTake = async () => {
+    try {
+      // Recording again: silence your previous take (always the first loaded
+      // track) so you only hear the layers. The new take replaces it.
+      if (newClipData.streamUri) await player.toggleTrack(0, false);
+      await setRecordingMode(true);
+      await audioRecorder.prepareToRecordAsync({ isMeteringEnabled: true, ...RecordingPresets.HIGH_QUALITY });
+      return true;
+    } catch (e) {
+      await takeFailed(e);
+      return false;
+    }
+  };
+
+  // When the countdown ends: record, with the layers playing
+  const startTake = () => {
+    try {
+      audioRecorder.record();
+      play();
+    } catch (e) {
+      takeFailed(e);
+    }
+  };
+
   const record = async () => {
     if (recorderState.isRecording) {
       stopRecording();
-    } else {
-      // Recording mode only for the length of the take: on iOS it routes
-      // playback to the earpiece, so it must not stay on afterwards.
-      try {
-        await setRecordingMode(true);
-        await audioRecorder.prepareToRecordAsync({ isMeteringEnabled: true, ...RecordingPresets.HIGH_QUALITY });
-        audioRecorder.record();
-        play();
-      } catch (e) {
-        // The mic didn't start: end the take so the controls come back
-        console.warn('Failed to start recording', e);
-        reportError(e, { where: 'start recording' });
-        setTakeInProgress(false);
-        await setRecordingMode(false);
-      }
     }
   };
 
@@ -184,6 +257,7 @@ export default function Recorder(props: RecorderProps) {
   const stopRecording = async () => {
     // The take is over: playback controls come back once the take has loaded
     setTakeInProgress(false);
+    setCountedIn(false);
     // The recording will be available on `audioRecorder.uri`.
     await audioRecorder.stop();
     // Back to playback mode so previews and the feed use the speaker again
@@ -425,8 +499,17 @@ export default function Recorder(props: RecorderProps) {
   };
 
   return (
+    <TutorialProvider page="recorder" steps={RECORDER_TUTORIAL} ready={!needsRoom}>
     <View style={styles.container}>
-      <RecordCountdownModal modalVisible={modalVisible} updateModalVisible={setModalVisible} onComplete={() => record(play)}></RecordCountdownModal>
+      <RecordCountdownModal
+        modalVisible={modalVisible}
+        updateModalVisible={setModalVisible}
+        onComplete={startTake}
+        // Metronome on: 3, 2, 1 on its clicks
+        beat={metronome.on ? 60 / metronome.bpm : undefined}
+        startBeat={COUNT_IN_START_BEAT}
+        metronomeTime={metronome.on ? metronomeClock.time : undefined}
+      />
 
       {/* Success overlay */}
       {saveSuccess && (
@@ -450,7 +533,15 @@ export default function Recorder(props: RecorderProps) {
         rightContent={rightContent}
         centerContent={needsRoom
           ? <Text style={styles.pickHint} numberOfLines={1}>Tap a layer to remove</Text>
-          : null}
+          : (
+            <MetronomeButton
+              on={metronome.on}
+              bpm={metronome.bpm}
+              onChangeOn={metronome.setOn}
+              onChangeBpm={metronome.setBpm}
+              disabled={recorderState.isRecording}
+            />
+          )}
         backgroundImageSource={newClipData.artUri}
         // Only as tall as its buttons; the art is centered in the space below
         style={{ flex: 0 }}
@@ -468,9 +559,16 @@ export default function Recorder(props: RecorderProps) {
           }
           if (recorderState.isRecording) {
             record(); // stops the take
-          } else {
+          } else if (!takeInProgress) {
             setTakeInProgress(true); // hide playback right away, before the countdown
-            setModalVisible(true);
+            // Mic ready first, then the count-in (restarting the metronome
+            // so its clicks line up with 3, 2, 1)
+            prepareTake().then((ready) => {
+              if (!ready) return;
+              setCountInKey((k) => k + 1);
+              setCountedIn(true);
+              setModalVisible(true);
+            });
           }
         }}
         isRecording={recorderState.isRecording}
@@ -488,6 +586,7 @@ export default function Recorder(props: RecorderProps) {
       />
 
     </View>
+    </TutorialProvider>
   );
 
 }

@@ -26,6 +26,7 @@ import PlaybackProgressBar from './playbackProgressBar';
 import TapeFeed from './tapeFeed';
 import { BoldText, Text } from './text';
 import TransportControls from './transportControls';
+import { useTutorialTarget } from './tutorial';
 import { useControlsBottomPadding } from './tabBar';
 
 type Player = {
@@ -99,6 +100,8 @@ export default function PlayerControls(props: Props) {
         !!props.editOptions && (player.duration <= 0 || props.isRecording || !!props.takeInProgress);
 
     const titleInputRef = useRef<TextInput>(null);
+    // The song's name, for the first-time tips (it opens the artist)
+    const titleTarget = useTutorialTarget('title');
     const [titleFocused, setTitleFocused] = useState(false);
     const keyboardShift = useRef(new Animated.Value(0)).current;
     const currentShift = useRef(0);
@@ -286,7 +289,7 @@ export default function PlayerControls(props: Props) {
                             <Text style={{ ...styles.artistName, color: Color(textColor).alpha(0.75).string() }} numberOfLines={1}>{props.clips.length > 0 ? props.clips[0].artistName : ''}</Text>
                         </View>
                     ) : (
-                        <TouchableOpacity onPress={() => router.navigate({
+                        <TouchableOpacity ref={titleTarget} onPress={() => router.navigate({
                             pathname: tabPath('artist'),
                             params: { artistId: props.clips[0]?.artistId }
                         })}>

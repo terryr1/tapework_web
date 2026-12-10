@@ -1,6 +1,7 @@
 import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import MixtapeArt from './mixtapeArt';
 import { Reel } from './reel';
+import { useTutorialTarget } from '../tutorial';
 
 
 export type ClipDetails = {
@@ -35,10 +36,14 @@ export default function Mixtape(props: Props) {
 
 
     const reelSize = 90 * props.widthPercentage;
+    // What the first-time tips point at
+    const artTarget = useTutorialTarget('art');
+    const reelTarget = useTutorialTarget('reel');
 
     return (
         <View style={styles.artWrapper}>
             <MixtapeArt
+                targetRef={artTarget}
                 widthPercentage={props.widthPercentage}
                 grayscale={false}
                 wave
@@ -53,14 +58,11 @@ export default function Mixtape(props: Props) {
                 style={{ zIndex: 10 }}
             />
 
-            <View style={[
+            <View ref={reelTarget} collapsable={false} style={[
                 styles.reelCentered,
-                {
-                    transform: [
-                        { translateX: -reelSize / 2 },
-                        { translateY: -reelSize / 2 },
-                    ],
-                }
+                // Centered with margins rather than a transform, so the
+                // first-time tips measure it where it shows
+                { width: reelSize, height: reelSize, marginLeft: -reelSize / 2, marginTop: -reelSize / 2 },
             ]}>
                 <Reel
                     size={reelSize}

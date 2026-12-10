@@ -17,6 +17,37 @@ import SearchOverlay from '../components/searchOverlay';
 import Header, { setFallbackBackground } from '../components/header';
 import { ClipDetails } from '../components/mixtape/mixtape';
 import PlayerControls from '../components/playerControls';
+import { TutorialProvider, TutorialStep } from '../components/tutorial';
+
+// First-time walkthrough of the feed
+const FEED_TUTORIAL: TutorialStep[] = [
+  {
+    target: 'art',
+    title: 'Every tile is a layer',
+    body: 'Each tile is one person\'s recording. Tap a tile to turn that layer on or off. Press and hold a tile to see who recorded it.',
+  },
+  {
+    target: 'title',
+    title: 'Meet the artist',
+    body: "Tap the tape's name to open the artist's page.",
+  },
+  {
+    target: 'reel',
+    round: true,
+    title: 'Spin the reel',
+    body: 'Put your finger on the reel and turn it to scrub back and forth through the tape.',
+  },
+  {
+    target: 'like',
+    title: 'Save tapes you like',
+    body: 'Tap the heart to add the tape to your Liked tab.',
+  },
+  {
+    target: 'record',
+    title: 'Add your own layer',
+    body: 'Tap record to play the tape and record a new layer over it.',
+  },
+];
 import { BoldText, Text } from '../components/text';
 import { getImageUrl, iconSize } from '../constants';
 
@@ -200,6 +231,7 @@ export default function Player() {
   }
 
   return (
+    <TutorialProvider page="feed" steps={FEED_TUTORIAL} ready={!!clips[0]?.streamUri}>
     <View style={styles.container}>
 
       {/* Feed filter dropdown */}
@@ -305,6 +337,7 @@ export default function Player() {
         />
       )}
     </View>
+    </TutorialProvider>
   );
 
 }

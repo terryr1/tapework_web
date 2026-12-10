@@ -18,6 +18,26 @@ import SwipeToDelete from '../components/swipeToDelete';
 import ExplicitBadge from '../components/explicitBadge';
 import { BoldText, Text } from '../components/text';
 import { getImageUrl, iconSize } from '../constants';
+import { TutorialProvider, TutorialStep, useTutorialTarget } from '../components/tutorial';
+
+// First-time walkthrough of your own artist page
+const ARTIST_TUTORIAL: TutorialStep[] = [
+  {
+    target: 'newTape',
+    title: 'Start a new tape',
+    body: 'Tap + to record a brand-new tape from scratch. Others can then add their own layers to it.',
+  },
+];
+
+/** Your own page's + (new recording), which the walkthrough points at */
+function NewTapeButton({ onPress }: { onPress: () => void }) {
+    const target = useTutorialTarget('newTape');
+    return (
+        <TouchableOpacity ref={target} onPress={onPress} hitSlop={10} accessibilityLabel="New tape">
+            <MaterialSymbol name="add_circle" size={SYMBOL_SIZE.circle} color={textColor} />
+        </TouchableOpacity>
+    );
+}
 
 export const FFT_SIZE = 512;
 export const GROUP_QUANTITY = 32;
@@ -373,17 +393,14 @@ export default function Artist(props: ArtistProps) {
             />
         </TouchableOpacity>
     ) : (
-        <TouchableOpacity
-            onPress={() => router.navigate({ pathname: tabPath('recorder'), params: { newRecording: '1' } })}
-            hitSlop={10}
-        >
-            <MaterialSymbol name="add_circle" size={SYMBOL_SIZE.circle} color={textColor} />
-        </TouchableOpacity>
+        <NewTapeButton onPress={() => router.navigate({ pathname: tabPath('recorder'), params: { newRecording: '1' } })} />
     );
 
     const updateClip = nowPlaying.updateClip;
 
     return (
+        // Your own page only: the walkthrough points at its + button
+        <TutorialProvider page="artist" steps={ARTIST_TUTORIAL} ready={isOwnPage}>
         <View style={styles.container}>
             <Header
                 leftContent={headerLeft}
@@ -515,6 +532,7 @@ export default function Artist(props: ArtistProps) {
                 player={player}
                 clips={clips} updateClip={updateClip} />
         </View>
+        </TutorialProvider>
     );
 
 }

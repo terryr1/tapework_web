@@ -78,6 +78,17 @@ const PATHS = {
         outline: 'M280-120q-33 0-56.5-23.5T200-200v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM360-280h80v-360h-80v360Zm160 0h80v-360h-80v360ZM280-720v520-520Z',
         filled: 'M280-120q-33 0-56.5-23.5T200-200v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680-120H280Zm80-160h80v-360h-80v360Zm160 0h80v-360h-80v360Z',
     },
+    // Recorder metronome (Material Symbols has no metronome; "cadence" is
+    // its beats-per-minute icon) and its BPM steppers
+    cadence: {
+        outline: 'M440-120v-560h80v560h-80ZM280-240v-320h80v320h-80Zm320 0v-320h80v320h-80ZM120-360v-80h80v80h-80Zm640 0v-80h80v80h-80ZM80-560v-80h47q42 0 78.5-21t58.5-57q34-57 91.5-89.5T480-840q67 0 124.5 32.5T696-718q22 36 58.5 57t78.5 21h47v80h-46q-63 0-118.5-31T628-676q-23-39-62.5-61.5T480-760q-45 0-84.5 22.5T333-676q-32 54-87.5 85T127-560H80Z',
+    },
+    add: {
+        outline: 'M440-440H200v-80h240v-240h80v240h240v80H520v240h-80v-240Z',
+    },
+    remove: {
+        outline: 'M200-440v-80h560v80H200Z',
+    },
     // Copyright report statements. Unchecked = outline, checked = filled.
     check_box: {
         outline: 'M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h560q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Zm0-80h560v-560H200v560Z',
