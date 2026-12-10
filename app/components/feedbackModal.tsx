@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { api } from '@/services/env';
 import { getAuth } from 'firebase/auth';
 import React, { useEffect, useState } from 'react';
 import {
@@ -32,7 +33,7 @@ export default function FeedbackModal({ visible, onClose }: Props) {
         setSending(true);
         try {
             const idToken = await user.getIdToken();
-            const res = await fetch('https://tapework-6sddqqy7.uc.gateway.dev/send-feedback', {
+            const res = await fetch(api('/send-feedback'), {
                 method: 'POST',
                 headers: {
                     Authorization: `Bearer ${idToken}`,

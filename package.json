@@ -8,7 +8,10 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "update:beta": "EXPO_PUBLIC_APP_ENV=beta eas update --channel beta --platform ios --non-interactive --message",
+    "update:preview": "EXPO_PUBLIC_APP_ENV=beta eas update --channel preview --platform ios --non-interactive --message",
+    "update:production": "EXPO_PUBLIC_APP_ENV=production eas update --channel production --platform ios --non-interactive --message"
   },
   "dependencies": {
     "@expo-google-fonts/dev": "^0.4.34",

@@ -1,3 +1,4 @@
+import { UPLOADS_BUCKET } from '@/services/env';
 export const getLuminance = (color: string) => {
     let r, g, b;
 
@@ -116,7 +117,7 @@ const today = () => {
 }
 
 export const getImageUrl = (uid: string) => {
-    const url = `https://storage.googleapis.com/tapework-uploads/images/${uid}/${uid}.jpg`;
+    const url = `https://storage.googleapis.com/${UPLOADS_BUCKET}/images/${uid}/${uid}.jpg`;
     const version = imageVersions[uid] ?? `d${today()}`;
     return `${url}?v=${version}`;
 }

@@ -1,4 +1,5 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
+import { api, GOOGLE_CLIENT_ID, SUPPORT_EMAIL } from '@/services/env';
 import * as AuthSession from 'expo-auth-session';
 import * as Google from "expo-auth-session/providers/google";
 import * as ImagePicker from 'expo-image-picker';
@@ -33,7 +34,6 @@ import TransportControls from '../components/transportControls';
 const ACCENT_RED = '#FF2400';
 
 // Where suspended people can appeal. Shown in the suspension message once set.
-const SUPPORT_EMAIL = '';
 
 /** Signing in to a banned (disabled) account */
 const showSuspended = () => Alert.alert(
@@ -129,7 +129,7 @@ export default function Auth() {
         const getUploadUrl = async () => {
             const idToken = await auth.currentUser?.getIdToken();
 
-            const response = await fetch("https://tapework-6sddqqy7.uc.gateway.dev/get-upload-url", {
+            const response = await fetch(api('/get-upload-url'), {
                 method: "POST",
                 headers: {
                     "Authorization": `Bearer ${idToken}`,
@@ -190,7 +190,7 @@ export default function Auth() {
 
     const [request, response, googlePromptAsync] = AuthSession.useAuthRequest(
         {
-            clientId: '531944033263-eahkorh3di7ibgk7voro4433m8b52tb1.apps.googleusercontent.com',
+            clientId: GOOGLE_CLIENT_ID,
             scopes: ['openid', 'profile', 'email'],
             redirectUri: AuthSession.makeRedirectUri({
                 scheme: 'com.tapework'
@@ -203,7 +203,7 @@ export default function Auth() {
         const idToken = await auth.currentUser?.getIdToken();
         console.log(idToken);
 
-        fetch("https://tapework-6sddqqy7.uc.gateway.dev/update-user", {
+        fetch(api('/update-user'), {
             method: "POST",
             headers: {
                 "Authorization": `Bearer ${idToken}`,
@@ -255,7 +255,7 @@ export default function Auth() {
             const asyncExchangeCode = async () => {
                 const response = await AuthSession.exchangeCodeAsync(
                     {
-                        clientId: '531944033263-eahkorh3di7ibgk7voro4433m8b52tb1.apps.googleusercontent.com',
+                        clientId: GOOGLE_CLIENT_ID,
                         code: code,
                         scopes: ['openid', 'profile', 'email'],
                         extraParams: request?.codeVerifier

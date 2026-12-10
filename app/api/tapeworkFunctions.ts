@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, GATEWAY_URL } from '@/services/env';
 import { User } from "firebase/auth";
 import { setImageVersion } from "../constants";
 
@@ -29,7 +30,7 @@ const readJson = async (response: Response, what: string) => {
 export const getRandomClipUrl = async (user: User, peek = false) => {
     const idToken = await user.getIdToken();
 
-    const response = await fetch(`https://tapework-6sddqqy7.uc.gateway.dev/get-random-clip-url${peek ? '?peek=1' : ''}`, {
+    const response = await fetch(`${GATEWAY_URL}/get-random-clip-url${peek ? '?peek=1' : ''}`, {
         method: "GET",
         headers: {
             "Authorization": `Bearer ${idToken}`,
@@ -55,7 +56,7 @@ export function useRandomClip(user: User, enabled = true) {
 export const getPrevClip = async (user: User) => {
     const idToken = await user.getIdToken();
 
-    const response = await fetch("https://tapework-6sddqqy7.uc.gateway.dev/get-prev-clip", {
+    const response = await fetch(api('/get-prev-clip'), {
         method: "GET",
         headers: {
             "Authorization": `Bearer ${idToken}`,
@@ -77,7 +78,7 @@ export const getPrevClip = async (user: User) => {
 export const getClip = async (user: User, clipId: string) => {
     const idToken = await user.getIdToken();
 
-    const response = await fetch(`https://tapework-6sddqqy7.uc.gateway.dev/get-clip-url?clipId=${encodeURIComponent(clipId)}`, {
+    const response = await fetch(`${GATEWAY_URL}/get-clip-url?clipId=${encodeURIComponent(clipId)}`, {
         method: "GET",
         headers: {
             "Authorization": `Bearer ${idToken}`,
@@ -103,7 +104,7 @@ const getUserInfo = async (user: User | null) => {
 
     const idToken = await user?.getIdToken();
 
-    const response = await fetch("https://tapework-6sddqqy7.uc.gateway.dev/get-user", {
+    const response = await fetch(api('/get-user'), {
         method: "GET",
         headers: {
             "Authorization": `Bearer ${idToken}`,
@@ -160,7 +161,7 @@ export const getArtistClips = async (user: User | null, artistId: string) => {
 
     const idToken = await user?.getIdToken();
 
-    const response = await fetch(`https://tapework-6sddqqy7.uc.gateway.dev/get-artist-clips?artistId=${encodeURIComponent(artistId)}`, {
+    const response = await fetch(`${GATEWAY_URL}/get-artist-clips?artistId=${encodeURIComponent(artistId)}`, {
         method: "GET",
         headers: {
             "Authorization": `Bearer ${idToken}`,
@@ -190,7 +191,7 @@ const searchArtists = async (user: User | null, searchTerm: string) => {
     const idToken = await user?.getIdToken();
 
     // Encoded, so spaces, '&' or '#' in a search don't break the request
-    const response = await fetch(`https://tapework-6sddqqy7.uc.gateway.dev/search-artists?searchTerm=${encodeURIComponent(searchTerm)}`, {
+    const response = await fetch(`${GATEWAY_URL}/search-artists?searchTerm=${encodeURIComponent(searchTerm)}`, {
         method: "GET",
         headers: {
             "Authorization": `Bearer ${idToken}`,
@@ -210,7 +211,6 @@ export function useSearchArtists(user: User | null, searchTerm: string, enabled 
 
 // --- Likes ---
 // Through the API gateway, like every other call
-const GATEWAY_URL = 'https://tapework-6sddqqy7.uc.gateway.dev';
 
 type LikedSong = { compositeId: string; compositeData: any };
 type LikedClipsResponse = { data: LikedSong[] };
@@ -290,4 +290,42 @@ export function useLike(user: User | null, compositeId: string | undefined, comp
             toggle.mutate({ compositeId, liked: !liked, compositeData });
         },
     };
+}
+
+/**
+ * Block or unblock someone. Their tapes stop showing to you (feed, artist
+ * page, Liked, search); blocking also unfollows them. They aren't told.
+ * Refreshes everything cached that could hold their tapes.
+ */
+export async function setBlocked(
+    user: User,
+    artistId: string,
+    blocked: boolean,
+    queryClient: ReturnType<typeof useQueryClient>,
+) {
+    const idToken = await user.getIdToken();
+    const res = await fetch(`${GATEWAY_URL}/block-artist?artistId=${encodeURIComponent(artistId)}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ unblock: !blocked }),
+    });
+    if (!res.ok) throw new ApiError(res.status, `block failed (${res.status})`);
+    queryClient.invalidateQueries({ queryKey: ['artistClips'] });
+    queryClient.invalidateQueries({ queryKey: likedClipsKey(user.uid) });
+    queryClient.invalidateQueries({ queryKey: ['searchArtists'] });
+    return (await res.json()) as { blocked: boolean };
+}
+
+/**
+ * Deletes the signed-in account and everything it made (Apple requires
+ * this be possible in the app). The caller signs out afterwards.
+ */
+export async function deleteAccount(user: User) {
+    const idToken = await user.getIdToken();
+    const res = await fetch(api('/delete-account'), {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: 'DELETE' }),
+    });
+    if (!res.ok) throw new ApiError(res.status, `delete account failed (${res.status})`);
 }

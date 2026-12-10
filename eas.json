@@ -10,7 +10,8 @@
       "ios": {
         "image": "sdk-54"
       },
-      "channel": "development"
+      "channel": "development",
+      "env": { "EXPO_PUBLIC_APP_ENV": "beta" }
     },
     "development-simulator": {
       "extends": "development",
@@ -25,18 +26,24 @@
       "ios": {
         "image": "sdk-54"
       },
-      "channel": "preview"
+      "channel": "preview",
+      "env": { "EXPO_PUBLIC_APP_ENV": "beta" }
+    },
+    "testflight": {
+      "autoIncrement": true,
+      "ios": {
+        "image": "sdk-54"
+      },
+      "channel": "beta",
+      "env": { "EXPO_PUBLIC_APP_ENV": "beta" }
     },
     "production": {
       "autoIncrement": true,
       "ios": {
         "image": "sdk-54"
       },
-      "channel": "production"
-    },
-    "testflight": {
-      "extends": "production",
-      "channel": "beta"
+      "channel": "production",
+      "env": { "EXPO_PUBLIC_APP_ENV": "production" }
     }
   },
   "submit": {

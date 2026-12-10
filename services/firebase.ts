@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getApp, getApps, initializeApp } from 'firebase/app';
+import { FIREBASE_CONFIG } from './env';
 import { useEffect, useState } from 'react';
 import {
     Auth,
@@ -14,15 +15,8 @@ import {
     getReactNativePersistence,
 } from 'firebase/auth';
 
-const firebaseConfig = {
-    apiKey: "AIzaSyCfWQUB3u5odTNKu-s3pqzXI9yMn5l-i3k",
-    authDomain: "tapework-4d285.firebaseapp.com",
-    projectId: "tapework-4d285",
-    storageBucket: "tapework-4d285.firebasestorage.app",
-    messagingSenderId: "531944033263",
-    appId: "1:531944033263:web:e5f2ad770eebc5ae9cc41a",
-    measurementId: "G-0YSCCMLRJL"
-};
+// Beta or production (services/env.ts)
+const firebaseConfig = FIREBASE_CONFIG;
 
 // Imported first by app/_layout.tsx, so this runs before any screen calls
 // getAuth(). Guarded so a fast refresh doesn't initialize twice.

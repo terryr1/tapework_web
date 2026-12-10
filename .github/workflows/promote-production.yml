@@ -1,0 +1,60 @@
+# Production, by hand: publishes exactly what beta runs (the "beta" tag) to
+# the App Store app, bundled for the production backend. Run it from the
+# repo's Actions tab: Promote to production > Run workflow.
+#
+# Promote the backend first (tapework_service), so the app never calls a
+# route production doesn't have yet.
+name: Promote to production
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "production" to publish what beta runs to the App Store app'
+        required: true
+
+concurrency:
+  group: update-production
+  cancel-in-progress: false
+
+permissions:
+  contents: write # moves the "production" tag
+
+jobs:
+  update:
+    if: ${{ inputs.confirm == 'production' }}
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      EXPO_PUBLIC_APP_ENV: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: beta
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Publish to production
+        run: eas update --channel production --platform ios --non-interactive --message "$(git log -1 --pretty=%s)"
+
+      - name: Is there an App Store build for this native code?
+        run: |
+          RUNTIME="$(npx expo-updates fingerprint:generate --platform ios | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).hash))')"
+          if ! eas build:list --platform ios --channel production --runtime-version "$RUNTIME" --status finished --limit 1 --json --non-interactive | grep -q '"id"'; then
+            echo "::warning::No production build has this native code ($RUNTIME). Run the Build workflow with profile production and submit it to the App Store."
+          fi
+
+      - name: Tag what production runs
+        run: |
+          git tag -f production
+          git push -f origin refs/tags/production

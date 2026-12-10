@@ -14,7 +14,7 @@
     ],
     "ios": {
       "icon": "./assets/icon/AppIcon.icon",
-      "supportsTablet": true,
+      "supportsTablet": false,
       "bundleIdentifier": "com.tapework",
       "googleServicesFile": "./GoogleService-Info.plist",
       "entitlements": {

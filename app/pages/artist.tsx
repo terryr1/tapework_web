@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { api, GATEWAY_URL } from '@/services/env';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTabPath } from '../components/tabBar';
 import { getAuth } from "firebase/auth";
@@ -7,7 +8,7 @@ import { ActivityIndicator, Alert, LayoutChangeEvent, Pressable, ScrollView, Sty
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useQueryClient } from '@tanstack/react-query';
 import { preloadSong } from '../api/mediaCache';
-import { getClip, useArtistClips, useClip, useLike, useLikedClips, useUserInfo } from '../api/tapeworkFunctions';
+import { getClip, setBlocked, useArtistClips, useClip, useLike, useLikedClips, useUserInfo } from '../api/tapeworkFunctions';
 import { useNowPlaying } from '../components/NowPlayingContext';
 import { useGlobalAudioPlayer } from '../components/AudioPlayerContext';
 import Header from '../components/header';
@@ -169,7 +170,7 @@ export default function Artist(props: ArtistProps) {
         setSubscriberCount((prev) => Math.max(0, (prev ?? 0) + (follow ? 1 : -1)));
         try {
             const idToken = await user.getIdToken();
-            const res = await fetch(`https://tapework-6sddqqy7.uc.gateway.dev/new-subscription?artistId=${encodeURIComponent(artistId)}`, {
+            const res = await fetch(`${GATEWAY_URL}/new-subscription?artistId=${encodeURIComponent(artistId)}`, {
                 method: "POST",
                 headers: {
                     "Authorization": `Bearer ${idToken}`,
@@ -190,7 +191,45 @@ export default function Artist(props: ArtistProps) {
         }
     };
 
+    // --- Blocking (someone else's page) ---
+    // Blocked: their tapes stop showing to you anywhere, and you stop
+    // following them. They aren't told.
+    const [isBlocked, setIsBlocked] = useState(false);
+    useEffect(() => {
+        if (typeof artistClipsResponse?.isBlocked === 'boolean') setIsBlocked(artistClipsResponse.isBlocked);
+    }, [artistClipsResponse]);
+
+    const changeBlocked = async (block: boolean) => {
+        try {
+            await setBlocked(user, artistId, block, queryClient);
+            setIsBlocked(block);
+            if (block) setIsSubscribed(false);
+        } catch (error) {
+            console.warn(error);
+            Alert.alert(block ? "Couldn't block" : "Couldn't unblock", 'Please try again.');
+        }
+    };
+
+    const showMoreOptions = () => {
+        const name = pageArtistName || 'this artist';
+        if (isBlocked) {
+            Alert.alert(`Unblock ${name}?`, 'Their tapes will show to you again.', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Unblock', onPress: () => changeBlocked(false) },
+            ]);
+            return;
+        }
+        Alert.alert(`Block ${name}?`, "You won't see their tapes anywhere, including tapes with a layer of theirs. You'll also stop following them. They won't be told.", [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Block', style: 'destructive', onPress: () => changeBlocked(true) },
+        ]);
+    };
+
     const subscribe = () => {
+        if (isBlocked) {
+            showMoreOptions();
+            return;
+        }
         if (!isSubscribed) {
             setFollowing(true);
             return;
@@ -307,7 +346,7 @@ export default function Artist(props: ArtistProps) {
         const wasCurrent = compositeId === clipId;
         try {
             const idToken = await user.getIdToken();
-            const res = await fetch('https://tapework-6sddqqy7.uc.gateway.dev/delete-composite', {
+            const res = await fetch(api('/delete-composite'), {
                 method: 'POST',
                 headers: {
                     'Authorization': `Bearer ${idToken}`,
@@ -379,19 +418,26 @@ export default function Artist(props: ArtistProps) {
 
     // Someone else's page: follow. Your own page: + to start a new recording.
     const headerRight = isLiked ? null : user.uid !== artistId ? (
-        <TouchableOpacity
-            onPress={() => subscribe()}
-            hitSlop={10}
-            accessibilityLabel={isSubscribed ? 'Following. Tap to unfollow' : 'Follow'}
-        >
-            {/* Following: filled person with a check, like a selected tab */}
-            <MaterialSymbol
-                name={isSubscribed ? 'person_check' : 'person_add'}
-                size={SYMBOL_SIZE.personAdd}
-                color={textColor}
-                filled={isSubscribed}
-            />
-        </TouchableOpacity>
+        <View style={styles.headerActions}>
+            {/* More: block / unblock */}
+            <TouchableOpacity onPress={showMoreOptions} hitSlop={10} accessibilityLabel="More options">
+                <MaterialSymbol name="more_horiz" size={SYMBOL_SIZE.personAdd} color={textColor} />
+            </TouchableOpacity>
+            <TouchableOpacity
+                onPress={() => subscribe()}
+                hitSlop={10}
+                accessibilityLabel={isBlocked ? 'Blocked' : isSubscribed ? 'Following. Tap to unfollow' : 'Follow'}
+            >
+                {/* Following: filled person with a check, like a selected tab.
+                    Blocked: the block sign instead. */}
+                <MaterialSymbol
+                    name={isBlocked ? 'block' : isSubscribed ? 'person_check' : 'person_add'}
+                    size={SYMBOL_SIZE.personAdd}
+                    color={textColor}
+                    filled={isSubscribed && !isBlocked}
+                />
+            </TouchableOpacity>
+        </View>
     ) : (
         <NewTapeButton onPress={() => router.navigate({ pathname: tabPath('recorder'), params: { newRecording: '1' } })} />
     );
@@ -438,7 +484,7 @@ export default function Artist(props: ArtistProps) {
 
                 {listResponse && songs.length === 0 && (
                     <Text style={styles.emptyText}>
-                        {isLiked ? 'Tap the heart on a tape to save it here' : 'No tapes yet'}
+                        {isLiked ? 'Tap the heart on a tape to save it here' : isBlocked ? "You blocked this artist. Tap ··· to unblock." : 'No tapes yet'}
                     </Text>
                 )}
 
@@ -589,6 +635,12 @@ function BottomFade({ children }: { children: React.ReactNode }) {
 }
 
 const styles = StyleSheet.create({
+    // Someone else's page: more (block) and follow, side by side
+    headerActions: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 18,
+    },
     container: {
         flex: 1, // This ensures the View takes up the entire screen
         justifyContent: 'space-between', // Centers content vertically

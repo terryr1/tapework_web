@@ -1,4 +1,5 @@
 import { ActivityIndicator, Alert, Platform, StyleSheet, TouchableOpacity } from 'react-native';
+import { api } from '@/services/env';
 
 // Longest recording, matching the server's limit (upload-limits.ts)
 const MAX_RECORDING_MS = 60 * 1000;
@@ -352,7 +353,7 @@ export default function Recorder(props: RecorderProps) {
     const getUploadUrl = async () => {
       const idToken = await user.getIdToken();
 
-      const response = await fetch("https://tapework-6sddqqy7.uc.gateway.dev/get-upload-url", {
+      const response = await fetch(api('/get-upload-url'), {
         method: "POST",
         headers: {
           "Authorization": `Bearer ${idToken}`,

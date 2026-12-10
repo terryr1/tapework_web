@@ -5,11 +5,11 @@ import { useRouter } from 'expo-router';
 import { useTabPath } from '../components/tabBar';
 import { getAuth } from "firebase/auth";
 import React, { useEffect, useRef, useState } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, FlatList, Modal, Pressable, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNowPlaying } from '../components/NowPlayingContext';
 import { preloadSong } from '../api/mediaCache';
-import { getArtistClips, getPrevClip, getRandomClipUrl, useLike, useRandomClip } from '../api/tapeworkFunctions';
+import { getArtistClips, getPrevClip, getRandomClipUrl, setBlocked, useLike, useRandomClip } from '../api/tapeworkFunctions';
 import { MaterialSymbol, SYMBOL_SIZE } from '../components/materialSymbols';
 import ReportModal from '../components/reportModal';
 import FeedbackModal from '../components/feedbackModal';
@@ -273,6 +273,38 @@ export default function Player() {
             <BoldText style={[styles.dropdownItemText, styles.dropdownItemDestructive]}>Report this tape</BoldText>
             <MaterialSymbol name="flag" size={20} color="#FF2400" />
           </Pressable>
+
+          {/* Block the artist of the tape on screen (not yourself) */}
+          {currentCompositeData?.artistId && currentCompositeData.artistId !== user.uid && (
+            <Pressable
+              style={({ pressed }) => [styles.dropdownItem, pressed && styles.dropdownItemPressed]}
+              onPress={() => {
+                setFeedMenuOpen(false);
+                const artistId = currentCompositeData.artistId;
+                const name = currentCompositeData.artistName || 'this artist';
+                Alert.alert(`Block ${name}?`, "You won't see their tapes anywhere, including tapes with a layer of theirs. You'll also stop following them. They won't be told.", [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'Block',
+                    style: 'destructive',
+                    onPress: async () => {
+                      try {
+                        await setBlocked(user, artistId, true, queryClient);
+                        getNext(); // off their tape
+                      } catch {
+                        Alert.alert("Couldn't block", 'Please try again.');
+                      }
+                    },
+                  },
+                ]);
+              }}
+            >
+              <BoldText style={[styles.dropdownItemText, styles.dropdownItemDestructive]} numberOfLines={1}>
+                Block {currentCompositeData.artistName || 'this artist'}
+              </BoldText>
+              <MaterialSymbol name="block" size={20} color="#FF2400" />
+            </Pressable>
+          )}
 
           {/* Message the team */}
           <Pressable

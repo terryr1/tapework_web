@@ -1,0 +1,41 @@
+# A new native build (about $2 each on EAS), by hand. Needed when native
+# code changed; otherwise the update workflows are enough.
+#   testflight   beta backend, sent to TestFlight
+#   production   production backend, sent to App Store Connect for review
+name: Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Which build
+        type: choice
+        options: [testflight, production]
+        default: testflight
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.profile == 'production' && 'production' || 'beta' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Production builds what beta was tested on
+          ref: ${{ inputs.profile == 'production' && 'beta' || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      # Sends it to App Store Connect when done, with the App Store Connect
+      # API key saved in EAS (eas credentials)
+      - name: Build and submit
+        run: eas build --profile ${{ inputs.profile }} --platform ios --non-interactive --no-wait --auto-submit

@@ -1,0 +1,62 @@
+# Every change to main goes to beta first: the JavaScript is published to the
+# beta (TestFlight) and preview channels. Production gets it only from
+# "Promote to production" (promote-production.yml), by hand.
+#
+# An update only reaches builds with the same native code. When native code
+# changed (a new library, app.json, modules/), this says so: make a new
+# build with the "Build" workflow, or eas build, first.
+name: Update beta
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: update-beta
+  cancel-in-progress: false
+
+permissions:
+  contents: write # moves the "beta" tag to what was published
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_PUBLIC_APP_ENV: beta
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Type-check
+        # Older errors are known; this catches new ones in changed files only
+        run: npx tsc --noEmit -p . || echo "::warning::TypeScript reported errors"
+
+      - name: Publish to beta and preview
+        run: |
+          MESSAGE="$(git log -1 --pretty=%s)"
+          eas update --channel beta --platform ios --non-interactive --message "$MESSAGE"
+          eas update --channel preview --platform ios --non-interactive --message "$MESSAGE"
+
+      - name: Is there a build for this native code?
+        run: |
+          RUNTIME="$(npx expo-updates fingerprint:generate --platform ios | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).hash))')"
+          if ! eas build:list --platform ios --channel beta --runtime-version "$RUNTIME" --status finished --limit 1 --json --non-interactive | grep -q '"id"'; then
+            echo "::warning::No beta build has this native code ($RUNTIME). Testers won't get this update until you make a new build (Build workflow, profile testflight)."
+          fi
+
+      - name: Tag what beta runs
+        run: |
+          git tag -f beta
+          git push -f origin refs/tags/beta

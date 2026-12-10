@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { api } from '@/services/env';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
@@ -8,6 +9,7 @@ import {
     ActivityIndicator,
     Alert,
     Image,
+    Linking,
     Pressable,
     ScrollView,
     StyleSheet,
@@ -16,7 +18,8 @@ import {
     View,
 } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
-import { getPhotoReviewState, useUserInfo, waitForPhotoReview } from '../api/tapeworkFunctions';
+import { deleteAccount, getPhotoReviewState, useUserInfo, waitForPhotoReview } from '../api/tapeworkFunctions';
+import { SUPPORT_EMAIL } from '@/services/env';
 import { reportError } from '@/services/crashReporting';
 import { useNowPlaying } from '../components/NowPlayingContext';
 import { useGlobalAudioPlayer } from '../components/AudioPlayerContext';
@@ -85,7 +88,7 @@ export default function Profile() {
         try {
             // To tell when the server has checked the new photo
             const reviewBefore = await getPhotoReviewState(user);
-            const urlRes = await fetch('https://tapework-6sddqqy7.uc.gateway.dev/get-upload-url', {
+            const urlRes = await fetch(api('/get-upload-url'), {
                 method: 'POST',
                 headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify({ fileName, mediaType: 'image' }),
@@ -139,7 +142,7 @@ export default function Profile() {
         setBlockExplicit(value);
         try {
             const idToken = await user.getIdToken();
-            const res = await fetch('https://tapework-6sddqqy7.uc.gateway.dev/update-user', {
+            const res = await fetch(api('/update-user'), {
                 method: 'POST',
                 headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify({ blockExplicit: value }),
@@ -158,7 +161,7 @@ export default function Profile() {
         setSaving(true);
         try {
             const idToken = await user.getIdToken();
-            const res = await fetch('https://tapework-6sddqqy7.uc.gateway.dev/update-user', {
+            const res = await fetch(api('/update-user'), {
                 method: 'POST',
                 headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify({ name: name.trim(), handle: handle.trim() }),
@@ -200,6 +203,42 @@ export default function Profile() {
             router.dismissAll();
         }
         router.replace('/pages/auth');
+    };
+
+    // --- Deleting the account (Apple requires it in the app) ---
+    const [deleting, setDeleting] = useState(false);
+    const doDeleteAccount = async () => {
+        if (!user || deleting) return;
+        setDeleting(true);
+        try {
+            await deleteAccount(user);
+        } catch (e) {
+            setDeleting(false);
+            reportError(e, { where: 'delete account' });
+            Alert.alert("Couldn't delete your account", `Please try again. If it keeps failing, email ${SUPPORT_EMAIL}.`);
+            return;
+        }
+        // The account is gone: clear everything here like signing out does
+        await doSignOut();
+    };
+
+    const handleDeleteAccount = () => {
+        Alert.alert(
+            'Delete your account?',
+            'This deletes your profile, photo, tapes, recordings, likes and follows, for good. Your layers also disappear from other people\'s tapes. This can\'t be undone.',
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Continue',
+                    style: 'destructive',
+                    // A second check, since it can't be undone
+                    onPress: () => Alert.alert('Are you sure?', 'Everything will be deleted right away.', [
+                        { text: 'Cancel', style: 'cancel' },
+                        { text: 'Delete account', style: 'destructive', onPress: doDeleteAccount },
+                    ]),
+                },
+            ],
+        );
     };
 
     const handleSignOut = () => {
@@ -327,11 +366,19 @@ export default function Profile() {
                     <Text style={styles.sectionLabel}>ABOUT</Text>
                     <SettingRow label="Privacy Policy" onPress={() => WebBrowser.openBrowserAsync(PRIVACY_URL)} />
                     <SettingRow label="Terms of Service" onPress={() => WebBrowser.openBrowserAsync(TERMS_URL)} />
+                    <SettingRow label="Contact support" onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`)} />
                 </View>
 
 
                 <View style={styles.section}>
                     <SettingRow label="Sign out" destructive onPress={handleSignOut} />
+                    {deleting ? (
+                        <View style={styles.settingRow}>
+                            <ActivityIndicator color="#ff453a" />
+                        </View>
+                    ) : (
+                        <SettingRow label="Delete account" destructive onPress={handleDeleteAccount} />
+                    )}
                 </View>
 
             </ScrollView>

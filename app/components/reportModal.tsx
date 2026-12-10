@@ -1,4 +1,5 @@
 import { getAuth } from 'firebase/auth';
+import { api } from '@/services/env';
 import React, { useEffect, useState } from 'react';
 import {
     ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView,
@@ -65,7 +66,7 @@ export default function ReportModal({ visible, onClose, compositeId }: Props) {
         setSending(true);
         try {
             const idToken = await user.getIdToken();
-            const res = await fetch('https://tapework-6sddqqy7.uc.gateway.dev/report-content', {
+            const res = await fetch(api('/report-content'), {
                 method: 'POST',
                 headers: {
                     Authorization: `Bearer ${idToken}`,
