@@ -455,7 +455,7 @@ export default function Auth() {
                         {image ? (
                             <Image source={{ uri: image }} style={[StyleSheet.absoluteFill, { borderRadius: ART_CORNER_RADIUS }]} contentFit="cover" />
                         ) : userDataRequired ? (
-                            <Text style={styles.addPhoto}>Tap to add a photo</Text>
+                            <Text style={styles.addPhoto}>Tap to add a profile image</Text>
                         ) : (
                             // Printed on the red "album art", top left
                             <View style={styles.artTitle} pointerEvents="none">
