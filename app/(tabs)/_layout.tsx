@@ -1,8 +1,9 @@
 import { useAuthUser } from '@/services/firebase';
 import { Redirect, Tabs } from 'expo-router';
 import { User } from 'firebase/auth';
+import { useEffect } from 'react';
 import { View } from 'react-native';
-import { isProfileComplete, useUserInfo } from '../api/tapeworkFunctions';
+import { isProfileComplete, rememberSetupDone, useUserInfo } from '../api/tapeworkFunctions';
 import { TabBarContext, TapeTabBar } from '../components/tabBar';
 
 // Feed (default) | Liked | You. Each tab stays mounted while you switch, so
@@ -25,7 +26,12 @@ function SignedInTabs({ user }: { user: User }) {
     // closed during it): back to setup. The tabs show meanwhile, so a
     // finished account never waits on this.
     const { data: userInfo } = useUserInfo(user);
-    if (userInfo && !isProfileComplete(userInfo)) {
+    const complete = !!userInfo && isProfileComplete(userInfo);
+    // Next launch opens straight on the feed (see app/index.tsx)
+    useEffect(() => {
+        if (complete) rememberSetupDone(user.uid);
+    }, [complete, user.uid]);
+    if (userInfo && !complete) {
         return <Redirect href="/pages/auth" />;
     }
 

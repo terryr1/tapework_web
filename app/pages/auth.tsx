@@ -26,7 +26,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQueryClient } from '@tanstack/react-query';
 import { preloadSong } from '../api/mediaCache';
 import { SAVED_SONG_KEY } from '../components/NowPlayingContext';
-import { getRandomClipUrl, isProfileComplete, uploadProfilePhoto, useUserInfo } from '../api/tapeworkFunctions';
+import { getRandomClipUrl, isProfileComplete, rememberSetupDone, uploadProfilePhoto, useUserInfo } from '../api/tapeworkFunctions';
 import { reportError } from '@/services/crashReporting';
 import { Reel } from '../components/mixtape/reel';
 import PlaybackProgressBar from '../components/playbackProgressBar';
@@ -218,6 +218,7 @@ export default function Auth() {
             // copy too, or the tabs would see the old empty one and send the
             // user straight back here
             const uid = auth.currentUser?.uid;
+            if (uid) rememberSetupDone(uid);
             if (uid) {
                 queryClient.setQueryData(['userInfo', uid], (old: any) => ({
                     ...(old ?? {}),
@@ -241,6 +242,7 @@ export default function Auth() {
                 setUserDataRequired(true);
                 setSigningIn(false);
             } else {
+                if (user) rememberSetupDone(user.uid);
                 router.replace('/feed');
             }
         }
