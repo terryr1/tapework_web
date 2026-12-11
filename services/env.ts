@@ -49,19 +49,20 @@ const CONFIGS: Record<AppEnv, EnvConfig> = {
         },
         googleClientId: '531944033263-eahkorh3di7ibgk7voro4433m8b52tb1.apps.googleusercontent.com',
     },
-    // Filled in once the production project exists (see
-    // tapework_service/scripts/bootstrap-production.sh)
+    // Made with tapework_service/infra (Terraform)
     production: {
-        gatewayUrl: 'https://PRODUCTION_GATEWAY.uc.gateway.dev',
+        gatewayUrl: 'https://tapework-gateway-a9gwmcj.uc.gateway.dev',
         uploadsBucket: 'tapework-prod-uploads',
         firebase: {
-            apiKey: '',
+            apiKey: 'AIzaSyDgn6RtD_0iPZP8D54CVQtKNcf5m4lCrZw',
             authDomain: 'tapework-prod.firebaseapp.com',
             projectId: 'tapework-prod',
             storageBucket: 'tapework-prod.firebasestorage.app',
-            messagingSenderId: '',
-            appId: '',
+            messagingSenderId: '22340414755',
+            appId: '1:22340414755:web:1b81030653e13e4fa87096',
         },
+        // The iOS OAuth client (CLIENT_ID in GoogleService-Info.production.plist).
+        // Only exists once Google sign-in is turned on for the project.
         googleClientId: '',
     },
 };
@@ -69,7 +70,7 @@ const CONFIGS: Record<AppEnv, EnvConfig> = {
 export const APP_ENV: AppEnv = process.env.EXPO_PUBLIC_APP_ENV === 'production' ? 'production' : 'beta';
 
 const config = CONFIGS[APP_ENV];
-if (APP_ENV === 'production' && !config.firebase.apiKey) {
+if (APP_ENV === 'production' && (!config.firebase.apiKey || !config.googleClientId)) {
     // A production bundle made before the project was set up would talk to
     // nothing; fail loudly instead
     throw new Error('Production config is not filled in yet (services/env.ts)');
