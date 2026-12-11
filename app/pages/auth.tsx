@@ -8,7 +8,6 @@ import { getAuth, GoogleAuthProvider, OAuthProvider, onAuthStateChanged, signInW
 import { Image } from 'expo-image';
 import React, { useEffect, useRef, useState } from "react";
 import {
-    ActivityIndicator,
     Alert,
     Animated,
     Dimensions,
@@ -433,7 +432,13 @@ export default function Auth() {
                                 <Text style={styles.artistName}>Record over anything</Text>
                             </View>
                         )}
-                        <Reel size={REEL_SIZE} isPlaying={false} freeSpin />
+                        <Reel
+                            size={REEL_SIZE}
+                            isPlaying={false}
+                            freeSpin
+                            // The loading sign: turns while signing in or saving
+                            spinning={signingIn || savingProfile || (!!user && !userResponse && !profileFailed && !userDataRequired)}
+                        />
                     </TouchableOpacity>
                 </View>
 
@@ -483,14 +488,12 @@ export default function Auth() {
                                     returnKeyType="done"
                                 />
                                 <TouchableOpacity
-                                    style={[styles.authButton, !canContinue && styles.authButtonDisabled]}
+                                    style={[styles.authButton, styles.continueButton, (!canContinue || savingProfile) && styles.authButtonDisabled]}
                                     disabled={!canContinue || savingProfile}
                                     onPress={updateUserInfo}
                                     activeOpacity={0.8}
                                 >
-                                    {savingProfile
-                                        ? <ActivityIndicator color="#fff" accessibilityLabel="Saving" />
-                                        : <Text style={styles.authButtonText}>Continue</Text>}
+                                    <Text style={[styles.authButtonText, styles.continueText]}>Continue</Text>
                                 </TouchableOpacity>
                             </View>
                         ) : null}
@@ -507,9 +510,8 @@ export default function Auth() {
                     }]}
                 >
                     {signingIn || (user && !userResponse && !profileFailed) ? (
-                        <View style={{ height: SIGN_IN_GROUP_HEIGHT, justifyContent: 'center' }}>
-                            <ActivityIndicator color="#fff" size="large" accessibilityLabel="Signing in" />
-                        </View>
+                        // Signing in: the reel spins instead; the buttons step aside
+                        <View style={{ height: SIGN_IN_GROUP_HEIGHT }} accessibilityLabel="Signing in" />
                     ) : (<>
                                 {Platform.OS === 'ios' && (
                                     <AppleAuthentication.AppleAuthenticationButton
@@ -705,6 +707,14 @@ const styles = StyleSheet.create({
     },
     authButtonDisabled: {
         opacity: 0.4,
+    },
+    // Account setup's Continue: just the word, no box, in the app's font
+    continueButton: {
+        backgroundColor: 'transparent',
+    },
+    continueText: {
+        fontFamily: 'Quicksand_600SemiBold',
+        fontWeight: undefined,
     },
     // Close to Apple's button label so the two buttons read as a pair
     authButtonText: {

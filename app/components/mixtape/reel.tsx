@@ -26,12 +26,14 @@ interface ReelProps {
   scrubbable?: boolean; // touch, hold and rotate to scrub the song
   // No song: spin it by hand and it coasts to a stop, without touching audio
   freeSpin?: boolean;
+  // With freeSpin: turn steadily on its own, as a loading sign (sign-in)
+  spinning?: boolean;
 }
 
 // How long a flicked free-spinning reel takes to lose most of its speed
 const FREE_SPIN_DECAY_SECONDS = 0.9;
 
-const Reel: React.FC<ReelProps> = ({ size = 70, isPlaying, speed = 'left', scrubbable = false, freeSpin = false }) => {
+const Reel: React.FC<ReelProps> = ({ size = 70, isPlaying, speed = 'left', scrubbable = false, freeSpin = false, spinning = false }) => {
   const rotation = useSharedValue(0);
   const spinVelocity = useSharedValue(0); // degrees/sec, free spin only
   // Degrees per second of audio. Same mapping scrubbing uses, so the reel's
@@ -60,6 +62,10 @@ const Reel: React.FC<ReelProps> = ({ size = 70, isPlaying, speed = 'left', scrub
   }, [isPlaying]);
 
   const scrubbingSV = useSharedValue(false); // finger is on the reel
+  const spinningSV = useSharedValue(spinning);
+  React.useEffect(() => {
+    spinningSV.value = spinning;
+  }, [spinning]);
 
   useFrameCallback((frame) => {
     'worklet';
@@ -67,6 +73,13 @@ const Reel: React.FC<ReelProps> = ({ size = 70, isPlaying, speed = 'left', scrub
 
     // Free spin: coast after a flick, slowing down like a real reel
     if (freeSpin) {
+      // Loading: a steady turn at playback speed, easing in from rest (or
+      // from a flick)
+      if (spinningSV.value && !scrubbingSV.value) {
+        spinVelocity.value += (degreesPerSecond - spinVelocity.value) * (1 - Math.exp(-dt / 0.3));
+        rotation.value += spinVelocity.value * dt;
+        return;
+      }
       if (!scrubbingSV.value && spinVelocity.value !== 0) {
         rotation.value += spinVelocity.value * dt;
         spinVelocity.value *= Math.exp(-dt / FREE_SPIN_DECAY_SECONDS);
