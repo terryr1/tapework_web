@@ -387,7 +387,9 @@ export default function Auth() {
                 // Room under the fields for Continue, which sits just above
                 // the keyboard while it's open. Measured with any shift
                 // already applied, so adjust from it.
-                const overlap = y + height + CONTINUE_GAP + BUTTON_HEIGHT + 16 - keyboardTop;
+                // (The panel ends with the space kept for Continue, so its
+                // bottom is where Continue goes)
+                const overlap = y + height + 16 - keyboardTop;
                 const next = Math.min(currentShift.current - overlap, 0);
                 if (next !== currentShift.current) animateTo(next, event.duration);
                 animateContinue(keyboardTop - 16 - BUTTON_HEIGHT, event.duration);
@@ -505,7 +507,8 @@ export default function Auth() {
                                 // keyboard shift), for placing Continue
                                 onLayout={() => {
                                     if (currentShift.current !== 0) return;
-                                    panelRef.current?.measureInWindow((_x, y, _w, h) => setFieldsBottom(y + h));
+                                    // (Less the space kept where Continue was)
+                                    panelRef.current?.measureInWindow((_x, y, _w, h) => setFieldsBottom(y + h - BUTTON_HEIGHT - CONTINUE_GAP));
                                 }}
                             >
                                 <TextInput
@@ -528,6 +531,9 @@ export default function Auth() {
                                     onChangeText={setHandle}
                                     returnKeyType="done"
                                 />
+                                {/* Where Continue used to be: holds the fields in
+                                    their place now that Continue sits lower */}
+                                <View style={{ height: BUTTON_HEIGHT }} />
                             </View>
                         ) : null}
                     </Animated.View>
