@@ -166,14 +166,6 @@ export default function Profile() {
                 headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify({ name: name.trim(), handle: handle.trim() }),
             });
-            if (res.status === 409) {
-                Alert.alert('That handle is taken', 'Please choose another one.');
-                return;
-            }
-            if (res.status === 400) {
-                Alert.alert('Check your handle', 'Use 2 to 30 letters, numbers, dots or underscores.');
-                return;
-            }
             if (!res.ok) throw new Error(`update failed (${res.status})`);
             setEditing(false);
             refreshEverywhere(name.trim());
@@ -328,16 +320,11 @@ export default function Profile() {
                                 selectionColor="#FF2400"
                             />
                         </View>
+                        {/* Set once, at account setup: shown, not editable */}
                         <View style={styles.fieldRow}>
                             <Text style={styles.fieldLabel}>Handle</Text>
-                            <TextInput
-                                style={styles.fieldInput}
-                                value={handle}
-                                onChangeText={setHandle}
-                                autoCapitalize="none"
-                                placeholderTextColor="rgba(255,255,255,0.3)"
-                                selectionColor="#FF2400"
-                            />
+                            <Text style={[styles.fieldInput, styles.fieldLocked]}>@{handle}</Text>
+                            <Text style={styles.fieldNote}>Handles can't be changed.</Text>
                         </View>
                     </View>
                 ) : (
@@ -350,7 +337,7 @@ export default function Profile() {
                 {/* Settings rows, styled like the artist page's song list */}
                 <View style={styles.section}>
                     <Text style={styles.sectionLabel}>ACCOUNT</Text>
-                    <SettingRow label="Edit name & handle" onPress={() => setEditing(true)} />
+                    <SettingRow label="Edit name" onPress={() => setEditing(true)} />
                     <SettingRow label="Change profile photo" onPress={pickAndUploadImage} />
                 </View>
 
@@ -481,6 +468,15 @@ const styles = StyleSheet.create({
         borderBottomColor: 'rgba(255,255,255,0.15)',
         paddingVertical: 8,
         fontFamily: 'Quicksand_400Regular',
+    },
+    // The handle: shown like the name field, dimmed, with no underline
+    fieldLocked: {
+        color: 'rgba(255,255,255,0.5)',
+        borderBottomWidth: 0,
+    },
+    fieldNote: {
+        fontSize: 12,
+        color: 'rgba(255,255,255,0.35)',
     },
     // Same width, spacing and label style as the artist page's song list
     section: {

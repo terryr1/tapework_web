@@ -625,9 +625,11 @@ const styles = StyleSheet.create({
         left: 20,
         right: 20,
     },
+    // At the top of the art, the same distance in as the title on the
+    // sign-in screen
     addPhoto: {
         position: 'absolute',
-        bottom: 20,
+        top: 20,
         color: 'rgba(255,255,255,0.85)',
         fontSize: 15,
     },
