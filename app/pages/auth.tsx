@@ -8,6 +8,7 @@ import { getAuth, GoogleAuthProvider, OAuthProvider, onAuthStateChanged, signInW
 import { Image } from 'expo-image';
 import React, { useEffect, useRef, useState } from "react";
 import {
+    ActivityIndicator,
     Alert,
     Animated,
     Dimensions,
@@ -75,6 +76,12 @@ export default function Auth() {
     const router = useRouter();
     const [user, setUser] = useState<User | null>(null);
     const [image, setImage] = useState<string | null>(null);
+    // From picking an account (Apple or Google) until the feed or account
+    // setup opens: the sign-in buttons become a spinner, so it doesn't look
+    // stuck while the sign-in and profile load
+    const [signingIn, setSigningIn] = useState(false);
+    // Saving the name and handle (Continue shows a spinner)
+    const [savingProfile, setSavingProfile] = useState(false);
 
     const auth = getAuth();
     const insets = useSafeAreaInsets();
@@ -84,6 +91,7 @@ export default function Auth() {
         data: userResponse,
         isLoading,
         isFetching,
+        isError: profileFailed,
         refetch,
     } = useUserInfo(user);
 
@@ -203,6 +211,8 @@ export default function Auth() {
     );
 
     const updateUserInfo = async () => {
+        if (savingProfile) return;
+        setSavingProfile(true);
         const idToken = await auth.currentUser?.getIdToken();
         console.log(idToken);
 
@@ -230,7 +240,7 @@ export default function Auth() {
             console.log(error);
             reportError(error, { where: 'account setup' });
             Alert.alert("Couldn't save your profile", 'Please try again.');
-        });
+        }).finally(() => setSavingProfile(false));
     }
 
     useEffect(() => {
@@ -240,11 +250,22 @@ export default function Auth() {
             // "needs setup" too (reading it as present crashed this screen)
             if (!isProfileComplete(userResponse)) {
                 setUserDataRequired(true);
+                setSigningIn(false);
             } else {
                 router.replace('/feed');
             }
         }
     }, [userResponse])
+
+    // The profile didn't load (no connection, server error): stop the
+    // spinner and say so, rather than spinning forever
+    useEffect(() => {
+        if (!profileFailed) return;
+        setSigningIn(false);
+        Alert.alert("Couldn't sign in", 'Please check your connection and try again.', [
+            { text: 'Try again', onPress: () => { setSigningIn(true); refetch(); } },
+        ]);
+    }, [profileFailed]);
 
     // Listen once. (It used to subscribe again on every render, piling up
     // listeners that each re-rendered the screen.)
@@ -293,7 +314,11 @@ export default function Auth() {
                 setTokenResponse(response);
             }
 
-            asyncExchangeCode();
+            asyncExchangeCode().catch((error) => {
+                console.log(error);
+                setSigningIn(false);
+                Alert.alert('Sign in failed', 'Please try again.');
+            });
         }
     }, [code]);
 
@@ -301,8 +326,12 @@ export default function Auth() {
 
     useEffect(() => {
         if (response?.type === 'success') {
+            setSigningIn(true);
             const { code } = response.params;
             setCode(code);
+        } else if (response) {
+            // Closed or failed: the buttons come back
+            setSigningIn(false);
         }
     }, [response]);
 
@@ -321,6 +350,7 @@ export default function Auth() {
                 throw new Error('Apple sign-in returned no identity token');
             }
 
+            setSigningIn(true);
             const appleProvider = new OAuthProvider('apple.com');
             const firebaseCredential = appleProvider.credential({
                 idToken: identityToken,
@@ -329,6 +359,7 @@ export default function Auth() {
 
             await signInWithCredential(auth, firebaseCredential);
         } catch (e: any) {
+            setSigningIn(false);
             if (e.code === 'ERR_REQUEST_CANCELED') {
                 // user cancelled — do nothing
             } else if (e.code === 'auth/user-disabled') {
@@ -349,7 +380,9 @@ export default function Auth() {
             signInWithCredential(auth, credential)
                 .catch((error) => {
                     console.log(error);
+                    setSigningIn(false);
                     if (error?.code === 'auth/user-disabled') showSuspended();
+                    else Alert.alert('Sign in failed', 'Please try again.');
                 });
         }
     }, [tokenResponse]);
@@ -398,7 +431,15 @@ export default function Auth() {
     return (
         <View style={styles.screen} onLayout={(e) => setScreenHeight(e.nativeEvent.layout.height)}>
             <StatusBar barStyle="light-content" />
-            {artAreaHeight > 0 && screenHeight > 0 && (
+            {image && (
+                // Your photo behind everything, darkened like the other pages'
+                // backgrounds (see header.tsx)
+                <View style={StyleSheet.absoluteFill} pointerEvents="none">
+                    <Image source={{ uri: image }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
+                    <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,.8)' }]} />
+                </View>
+            )}
+            {!image && artAreaHeight > 0 && screenHeight > 0 && (
                 <TapeGrooves
                     centerY={headerHeight + artAreaHeight / 2}
                     height={screenHeight}
@@ -481,11 +522,13 @@ export default function Auth() {
                                 />
                                 <TouchableOpacity
                                     style={[styles.authButton, !canContinue && styles.authButtonDisabled]}
-                                    disabled={!canContinue}
+                                    disabled={!canContinue || savingProfile}
                                     onPress={updateUserInfo}
                                     activeOpacity={0.8}
                                 >
-                                    <Text style={styles.authButtonText}>Continue</Text>
+                                    {savingProfile
+                                        ? <ActivityIndicator color="#fff" accessibilityLabel="Saving" />
+                                        : <Text style={styles.authButtonText}>Continue</Text>}
                                 </TouchableOpacity>
                             </View>
                         ) : null}
@@ -501,6 +544,11 @@ export default function Auth() {
                         top: (artBottom + screenHeight) / 2 - SIGN_IN_GROUP_HEIGHT / 2,
                     }]}
                 >
+                    {signingIn || (user && !userResponse && !profileFailed) ? (
+                        <View style={{ height: SIGN_IN_GROUP_HEIGHT, justifyContent: 'center' }}>
+                            <ActivityIndicator color="#fff" size="large" accessibilityLabel="Signing in" />
+                        </View>
+                    ) : (<>
                                 {Platform.OS === 'ios' && (
                                     <AppleAuthentication.AppleAuthenticationButton
                                         buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
@@ -515,6 +563,7 @@ export default function Auth() {
                                     <GoogleLogo />
                                     <Text style={[styles.authButtonText, styles.googleButtonText]}>Sign in with Google</Text>
                                 </TouchableOpacity>
+                    </>)}
                 </View>
             )}
         </View>
@@ -702,15 +751,15 @@ const styles = StyleSheet.create({
         fontWeight: '500',
         fontFamily: Platform.OS === 'ios' ? 'System' : undefined,
     },
-    // Light gray, so the fields show on the white background
-    // Plain text on the dark background with a red line under it (the
-    // app's accent), instead of a white pill
+    // Same as the highlighted song on the artist page: a faint see-through
+    // box with rounded corners, in the app's font
     field: {
         height: BUTTON_HEIGHT,
-        borderBottomWidth: 2,
-        borderBottomColor: '#FF2400',
-        paddingHorizontal: 2,
-        fontSize: 17,
+        borderRadius: 10,
+        backgroundColor: 'rgba(255,255,255,0.07)',
+        paddingHorizontal: 12,
+        fontSize: 16,
         color: '#fff',
+        fontFamily: 'Quicksand_400Regular',
     },
 });
