@@ -6,11 +6,13 @@ import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { getAuth, GoogleAuthProvider, OAuthProvider, onAuthStateChanged, signInWithCredential, User } from "firebase/auth";
 import { Image } from 'expo-image';
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
     Alert,
+    Animated,
     Dimensions,
-    KeyboardAvoidingView,
+    Keyboard,
+    KeyboardEvent,
     Platform,
     StatusBar,
     StyleSheet,
@@ -354,6 +356,34 @@ export default function Auth() {
 
     const canContinue = name.trim().length > 0 && handle.trim().length > 0;
 
+    // --- Keep the setup fields above the keyboard ---
+    // Measures where the fields and Continue button are on screen and slides
+    // them up just enough to clear the keyboard, in step with it. (A
+    // KeyboardAvoidingView here measured itself inside its parent, not on
+    // the screen, so it barely moved and the keyboard covered the fields.)
+    const panelRef = useRef<View>(null);
+    const keyboardShift = useRef(new Animated.Value(0)).current;
+    const currentShift = useRef(0);
+    useEffect(() => {
+        const animateTo = (value: number, duration?: number) => {
+            currentShift.current = value;
+            Animated.timing(keyboardShift, { toValue: value, duration: duration || 250, useNativeDriver: true }).start();
+        };
+        const onShow = (event: KeyboardEvent) => {
+            const keyboardTop = event.endCoordinates.screenY;
+            panelRef.current?.measureInWindow((_x, y, _w, height) => {
+                // Measured with any shift already applied, so adjust from it
+                const overlap = y + height + 16 - keyboardTop;
+                const next = Math.min(currentShift.current - overlap, 0);
+                if (next !== currentShift.current) animateTo(next, event.duration);
+            });
+        };
+        const onHide = (event: KeyboardEvent) => animateTo(0, event?.duration);
+        const showSub = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', onShow);
+        const hideSub = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', onHide);
+        return () => { showSub.remove(); hideSub.remove(); };
+    }, []);
+
     // The art area starts right under the header row and centers the art,
     // so the reel's center is halfway down it
     const [artAreaHeight, setArtAreaHeight] = useState(0);
@@ -426,13 +456,13 @@ export default function Auth() {
                     </View>
 
                     {/* What's actually shown, over the same space */}
-                    <KeyboardAvoidingView behavior="position" style={StyleSheet.absoluteFill} contentContainerStyle={styles.panel}>
+                    <Animated.View style={[StyleSheet.absoluteFill, styles.panel, { transform: [{ translateY: keyboardShift }] }]}>
                         {userDataRequired ? (
-                            <View style={styles.panelInner}>
+                            <View style={styles.panelInner} ref={panelRef} collapsable={false}>
                                 <TextInput
                                     style={styles.field}
                                     placeholder="Name"
-                                    placeholderTextColor="rgba(0,0,0,0.4)"
+                                    placeholderTextColor="rgba(255,255,255,0.4)"
                                     selectionColor="#FF2400"
                                     value={name}
                                     onChangeText={setName}
@@ -441,7 +471,7 @@ export default function Auth() {
                                 <TextInput
                                     style={styles.field}
                                     placeholder="Handle"
-                                    placeholderTextColor="rgba(0,0,0,0.4)"
+                                    placeholderTextColor="rgba(255,255,255,0.4)"
                                     selectionColor="#FF2400"
                                     autoCapitalize="none"
                                     autoCorrect={false}
@@ -459,7 +489,7 @@ export default function Auth() {
                                 </TouchableOpacity>
                             </View>
                         ) : null}
-                    </KeyboardAvoidingView>
+                    </Animated.View>
                 </View>
             </View>
 
@@ -673,12 +703,14 @@ const styles = StyleSheet.create({
         fontFamily: Platform.OS === 'ios' ? 'System' : undefined,
     },
     // Light gray, so the fields show on the white background
+    // Plain text on the dark background with a red line under it (the
+    // app's accent), instead of a white pill
     field: {
         height: BUTTON_HEIGHT,
-        borderRadius: BUTTON_HEIGHT / 2,
-        backgroundColor: '#fff',
-        paddingHorizontal: 20,
+        borderBottomWidth: 2,
+        borderBottomColor: '#FF2400',
+        paddingHorizontal: 2,
         fontSize: 17,
-        color: '#000',
+        color: '#fff',
     },
 });
