@@ -82,6 +82,9 @@ export default function Auth() {
     const [signingIn, setSigningIn] = useState(false);
     // Saving the name and handle (Continue shows a spinner)
     const [savingProfile, setSavingProfile] = useState(false);
+    // A profile photo is required. 'checking': uploaded, waiting for the
+    // server's explicit-content check; 'ready': approved, so Continue works
+    const [photoStatus, setPhotoStatus] = useState<'none' | 'checking' | 'ready'>('none');
 
     const auth = getAuth();
     const insets = useSafeAreaInsets();
@@ -132,6 +135,7 @@ export default function Auth() {
         const fileName = `${id}.${fileExt}`;
 
         setImage(result.assets[0].uri);
+        setPhotoStatus('checking');
 
         const imageUri = result.assets[0].uri;
         const response = await fetch(imageUri);
@@ -189,14 +193,27 @@ export default function Auth() {
                         const review = await waitForPhotoReview(signedInUser, reviewBefore);
                         if (review === 'rejected') {
                             setImage(null);
+                            setPhotoStatus('none');
                             Alert.alert('Photo not allowed', "This photo can't be used because it may contain explicit content. Please choose another.");
+                            return;
                         }
+                        // (A slow check still counts as done: the server
+                        // removes the photo later if it turns out explicit)
                     }
+                    setPhotoStatus('ready');
                 } catch (error) {
                     console.log(error);
+                    setImage(null);
+                    setPhotoStatus('none');
+                    Alert.alert("Couldn't upload your photo", 'Please try again.');
                 }
             })
-            .catch(error => console.error(error));
+            .catch(error => {
+                console.error(error);
+                setImage(null);
+                setPhotoStatus('none');
+                Alert.alert("Couldn't upload your photo", 'Please check your connection and try again.');
+            });
     };
 
     const [request, response, googlePromptAsync] = AuthSession.useAuthRequest(
@@ -387,7 +404,8 @@ export default function Auth() {
         }
     }, [tokenResponse]);
 
-    const canContinue = name.trim().length > 0 && handle.trim().length > 0;
+    // Name, handle and an approved photo are all required
+    const canContinue = name.trim().length > 0 && handle.trim().length > 0 && photoStatus === 'ready';
 
     // --- Keep the setup fields above the keyboard ---
     // Measures where the fields and Continue button are on screen and slides
@@ -528,7 +546,9 @@ export default function Auth() {
                                 >
                                     {savingProfile
                                         ? <ActivityIndicator color="#fff" accessibilityLabel="Saving" />
-                                        : <Text style={styles.authButtonText}>Continue</Text>}
+                                        : <Text style={styles.authButtonText}>
+                                            {photoStatus === 'checking' ? 'Checking photo…' : photoStatus === 'none' ? 'Add a photo to continue' : 'Continue'}
+                                        </Text>}
                                 </TouchableOpacity>
                             </View>
                         ) : null}
