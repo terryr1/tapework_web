@@ -4,7 +4,7 @@ import * as AuthSession from 'expo-auth-session';
 import * as Google from "expo-auth-session/providers/google";
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
-import { getAuth, GoogleAuthProvider, OAuthProvider, onAuthStateChanged, signInWithCredential, User } from "firebase/auth";
+import { getAuth, GoogleAuthProvider, OAuthProvider, onAuthStateChanged, signInWithCredential, signOut, User } from "firebase/auth";
 import { Image } from 'expo-image';
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -33,6 +33,7 @@ import PlaybackProgressBar from '../components/playbackProgressBar';
 import { controlsBottomPadding } from '../components/tabBar';
 import { BoldText, Text } from '../components/text';
 import TransportControls from '../components/transportControls';
+import { MaterialSymbol, SYMBOL_SIZE } from '../components/materialSymbols';
 
 const ACCENT_RED = '#FF2400';
 
@@ -160,9 +161,35 @@ export default function Auth() {
             redirectUri: AuthSession.makeRedirectUri({
                 scheme: 'com.tapework'
             }),
+            // Always ask which Google account, so going back from account
+            // setup lets you pick a different one
+            extraParams: { prompt: 'select_account' },
         },
         Google.discovery
     );
+
+    // Account setup: back to the sign-in buttons, signed out, to use a
+    // different account. The account just signed in to stays unfinished,
+    // and signing in to it again opens setup again.
+    const backToSignIn = async () => {
+        Keyboard.dismiss();
+        const signedIn = user;
+        try {
+            await signOut(auth);
+        } catch (error) {
+            reportError(error, { where: 'setup back to sign-in' });
+        }
+        if (signedIn) queryClient.removeQueries({ queryKey: ['userInfo', signedIn.uid] });
+        setUser(null);
+        setUserDataRequired(false);
+        setName('');
+        setHandle('');
+        setImage(null);
+        setPhotoStatus('none');
+        setSigningIn(false);
+        setCode('');
+        setTokenResponse(undefined);
+    };
 
     const updateUserInfo = async () => {
         if (savingProfile) return;
@@ -443,7 +470,22 @@ export default function Auth() {
                     fadeEndY={(artBottom + screenHeight) / 2 - SIGN_IN_GROUP_HEIGHT / 2}
                 />
             )}
-            <View style={{ height: headerHeight }} />
+            <View style={{ height: headerHeight }}>
+                {/* Account setup: back to sign-in, to use another account.
+                    Where every page's back button is: in the header row,
+                    lined up with the art's left edge. */}
+                {userDataRequired && (
+                    <TouchableOpacity
+                        style={[styles.backButton, { top: insets.top + 8 }]}
+                        onPress={backToSignIn}
+                        disabled={savingProfile}
+                        hitSlop={10}
+                        accessibilityLabel="Back to sign in"
+                    >
+                        <MaterialSymbol name="arrow_back_ios_new" size={SYMBOL_SIZE.back} color="white" />
+                    </TouchableOpacity>
+                )}
+            </View>
 
             {/* Same bottom padding as the feed, which sits above the tab bar */}
             <View style={[styles.body, { paddingBottom: controlsBottomPadding(insets.bottom, true) }]}>
@@ -641,6 +683,15 @@ function GoogleLogo() {
 }
 
 const styles = StyleSheet.create({
+    // Same spot as the header's back button on other pages: a 44pt row,
+    // 7.5% in, so it lines up with the art's left edge
+    backButton: {
+        position: 'absolute',
+        left: '7.5%',
+        height: HEADER_ROW_HEIGHT,
+        justifyContent: 'center',
+        zIndex: 20,
+    },
     screen: {
         flex: 1,
         backgroundColor: '#000',
