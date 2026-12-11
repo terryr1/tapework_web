@@ -24,7 +24,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQueryClient } from '@tanstack/react-query';
 import { preloadSong } from '../api/mediaCache';
 import { SAVED_SONG_KEY } from '../components/NowPlayingContext';
-import { getPhotoReviewState, getRandomClipUrl, useUserInfo, waitForPhotoReview } from '../api/tapeworkFunctions';
+import { getPhotoReviewState, getRandomClipUrl, isProfileComplete, useUserInfo, waitForPhotoReview } from '../api/tapeworkFunctions';
+import { reportError } from '@/services/crashReporting';
 import { Reel } from '../components/mixtape/reel';
 import PlaybackProgressBar from '../components/playbackProgressBar';
 import { controlsBottomPadding } from '../components/tabBar';
@@ -210,13 +211,32 @@ export default function Auth() {
                 "Content-Type": "application/json"
             },
             body: JSON.stringify({ name, handle })
-        }).then(() => router.replace('/feed'))
-            .catch((error) => console.log(error));
+        }).then((res) => {
+            if (!res.ok) throw new Error(`update-user failed (${res.status})`);
+            // The saved profile now has a name and handle; update the app's
+            // copy too, or the tabs would see the old empty one and send the
+            // user straight back here
+            const uid = auth.currentUser?.uid;
+            if (uid) {
+                queryClient.setQueryData(['userInfo', uid], (old: any) => ({
+                    ...(old ?? {}),
+                    userData: { ...(old?.userData ?? {}), name, handle },
+                }));
+            }
+            router.replace('/feed');
+        }).catch((error) => {
+            console.log(error);
+            reportError(error, { where: 'account setup' });
+            Alert.alert("Couldn't save your profile", 'Please try again.');
+        });
     }
 
     useEffect(() => {
         if (userResponse) {
-            if (!userResponse.userData.handle || !userResponse.userData.name) {
+            // A brand-new account's profile is made by the server a moment
+            // after sign-in, so it can still be missing here: that's
+            // "needs setup" too (reading it as present crashed this screen)
+            if (!isProfileComplete(userResponse)) {
                 setUserDataRequired(true);
             } else {
                 router.replace('/feed');

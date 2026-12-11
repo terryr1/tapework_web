@@ -146,6 +146,13 @@ export const waitForPhotoReview = async (
     return 'timeout';
 };
 
+/**
+ * Whether the account has finished setup (a name and a handle). False while
+ * a brand-new account's profile doesn't exist yet, too.
+ */
+export const isProfileComplete = (response: any) =>
+    !!response?.userData?.name && !!response?.userData?.handle;
+
 export function useUserInfo(user: User | null, enabled = true) {
     return useQuery({
         queryKey: ['userInfo', user?.uid],
