@@ -39,12 +39,22 @@ jobs:
           token: ${{ secrets.EXPO_TOKEN }}
 
       # Preview installs from its expo.dev page; the others are sent to App
-      # Store Connect when done (needs the App Store Connect API key saved in
-      # EAS: eas credentials). The build's link is in this step's output.
+      # Store Connect when done (uses the App Store Connect API key saved in
+      # EAS). The build's link is in this step's output.
       - name: Build
         run: |
           if [ "${{ inputs.profile }}" = "preview" ]; then
             eas build --profile preview --platform ios --non-interactive --no-wait
           else
-            eas build --profile ${{ inputs.profile }} --platform ios --non-interactive --no-wait --auto-submit
+            eas build --profile ${{ inputs.profile }} --platform ios --non-interactive --wait --json > build.json
+            echo "BUILD_ID=$(jq -r '.[0].id' build.json)" >> "$GITHUB_ENV"
           fi
+
+      # The submit needs the app's App Store ID (ascAppId). It's added here
+      # instead of in eas.json because eas.json is part of the runtime
+      # fingerprint: editing it would cut existing builds off from updates.
+      - name: Submit to App Store Connect
+        if: inputs.profile != 'preview'
+        run: |
+          jq '.submit["${{ inputs.profile }}"].ios.ascAppId = "6753728486"' eas.json > eas.tmp.json && mv eas.tmp.json eas.json
+          eas submit --profile ${{ inputs.profile }} --platform ios --id "$BUILD_ID" --non-interactive --no-wait
