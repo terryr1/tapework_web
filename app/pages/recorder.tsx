@@ -484,7 +484,7 @@ export default function Recorder(props: RecorderProps) {
   // slider that picks the part to keep (otherwise the usual progress bar)
   const progressSlot = isRecording ? (
     <Text style={styles.takeTimer}>
-      {formatClock(recordedSeconds)} / {formatClock(MAX_TAKE_SECONDS)}
+      {formatClock(recordedSeconds)}
     </Text>
   ) : longTake && !takeInProgress ? (
     <View>
@@ -500,9 +500,7 @@ export default function Recorder(props: RecorderProps) {
         }}
         playhead={player.isPlaying ? player.currentTime : undefined}
       />
-      <Text style={styles.takeHint}>
-        {trimming ? 'Getting that part ready…' : `Keeping ${formatClock(longTake.end - longTake.start)}. Drag to choose up to 1 minute.`}
-      </Text>
+      <Text style={styles.takeHint}>Keep up to 1 minute of audio</Text>
     </View>
   ) : undefined;
   const rightContent = saving

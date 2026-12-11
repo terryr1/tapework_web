@@ -218,8 +218,10 @@ export default function PlayerControls(props: Props) {
         }, [streamUris])
     );
 
+    // Never loops, recording included: when the layers you're recording over
+    // end, the take keeps going over silence (it can run up to 5 minutes)
     useEffect(() => {
-        props.isRecording ? player.setLoop(true) : player.setLoop(false);
+        player.setLoop(false);
     }, [props.isRecording])
 
     // useEffect(() => {
