@@ -1,6 +1,6 @@
 import { NativeModule, requireNativeModule } from 'expo';
 
-import { NativeAudioInterfaceModuleEvents, RecordingInput } from './NativeAudioInterface.types';
+import { NativeAudioInterfaceModuleEvents, RecordingInput, TakeFiles } from './NativeAudioInterface.types';
 
 declare class NativeAudioInterfaceModule extends NativeModule<NativeAudioInterfaceModuleEvents> {
   PI: number;
@@ -41,14 +41,16 @@ declare class NativeAudioInterfaceModule extends NativeModule<NativeAudioInterfa
   // enterRecordMode while the recorder is open (with the chosen mic id, see
   // getInputs), prepareRecording before the count-in, startRecording right
   // before the tape plays, stopRecording for the files (raw, and with
-  // background noise reduced).
+  // background noise reduced). A take longer than maxSeconds comes back with
+  // raw empty: trimRecording writes the window to keep.
   enterRecordMode?(inputId: string): Promise<void>;
   exitRecordMode?(): Promise<void>;
   getInputs?(): Promise<RecordingInput[]>;
   prepareRecording?(): Promise<void>;
   startRecording?(): void;
   getRecordingTime?(): number;
-  stopRecording?(): Promise<{ raw: string; clean?: string; duration: number } | null>;
+  stopRecording?(maxSeconds?: number): Promise<TakeFiles | null>;
+  trimRecording?(start: number, end: number): Promise<TakeFiles | null>;
   cancelRecording?(): void;
   getDominantColor(imageUri: string): Promise<string>;
   toggleTrack(index: number, enabled: boolean): Promise<void>;

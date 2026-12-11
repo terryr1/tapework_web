@@ -12,8 +12,13 @@ import os.log
 /// your sound reaches the app `inputLatency` after you make it, so both are
 /// taken off the start of the take.
 ///
-/// `stop` writes two files: the take as recorded, and the take with
-/// background noise reduced (Denoiser), so the app can switch between them.
+/// `stop` keeps the take in memory. A take up to `maxSeconds` long is
+/// written straight away as two files: as recorded, and with background
+/// noise reduced (Denoiser), so the app can switch between them. A longer
+/// take (you can record up to 5 minutes, but a layer is at most a minute) is
+/// only measured: the app picks a window, and `trim` writes that window's two
+/// files. Noise reduction then runs on the window alone, which keeps a long
+/// take fast and light on memory.
 final class TapeRecorder {
     struct Result {
         let rawUri: String
@@ -36,6 +41,16 @@ final class TapeRecorder {
 
     /// Room sound kept from before the take (the count-in): the last few seconds
     private let maxPrerollSeconds = 4.0
+
+    // The last stopped take and its room sound, kept so a window can be cut
+    // from it (`trim`) until the next take starts
+    private var lastTake: [Float] = []
+    private var lastRoom: [Float] = []
+    /// Files written for the last take, removed when new ones replace them
+    private var writtenFiles: [URL] = []
+    /// Guards the last take and its files: stop and trim run on background
+    /// queues, prepare on the main one
+    private let takeLock = NSLock()
 
     private static let ticksPerSecond: Double = {
         var info = mach_timebase_info_data_t()
@@ -68,6 +83,11 @@ final class TapeRecorder {
         recording = false
         takeStarted = false
         lock.unlock()
+        // A new take replaces the last one
+        takeLock.lock()
+        lastTake = []
+        lastRoom = []
+        takeLock.unlock()
 
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, when in
             self?.receive(buffer, when)
@@ -103,8 +123,10 @@ final class TapeRecorder {
         lock.unlock()
     }
 
-    /// Stops and writes the take (and its cleaned-up copy) to files
-    func stop() -> Result? {
+    /// Stops the take and keeps it. Up to `maxSeconds` long: writes it (and
+    /// its cleaned-up copy) and returns the files. Longer: returns only its
+    /// length (rawUri empty); call `trim` with the window to keep.
+    func stop(maxSeconds: Double) -> Result? {
         cancel()
         lock.lock()
         let samples = take
@@ -113,19 +135,48 @@ final class TapeRecorder {
         preroll = []
         lock.unlock()
         guard !samples.isEmpty else { return nil }
+        takeLock.lock(); defer { takeLock.unlock() }
+        lastTake = samples
+        lastRoom = room
 
+        let duration = Double(samples.count) / sampleRate
+        if duration > maxSeconds {
+            return Result(rawUri: "", cleanUri: nil, duration: duration)
+        }
+        return write(samples[...])
+    }
+
+    /// Writes the part of the last take from `start` to `end` (seconds) as
+    /// its two files
+    func trim(start: Double, end: Double) -> Result? {
+        takeLock.lock(); defer { takeLock.unlock() }
+        guard !lastTake.isEmpty else { return nil }
+        let first = min(max(Int(start * sampleRate), 0), lastTake.count)
+        let last = min(max(Int(end * sampleRate), first), lastTake.count)
+        guard last > first else { return nil }
+        return write(lastTake[first..<last])
+    }
+
+    /// The take's two files, replacing any written before for it
+    private func write(_ samples: ArraySlice<Float>) -> Result? {
+        for url in writtenFiles { try? FileManager.default.removeItem(at: url) }
+        writtenFiles = []
+
+        let part = Array(samples)
         let id = UUID().uuidString
         let dir = FileManager.default.temporaryDirectory
         let rawURL = dir.appendingPathComponent("take-\(id).m4a")
         let cleanURL = dir.appendingPathComponent("take-\(id)-clean.m4a")
-        guard TapeRecorder.write(samples, sampleRate: sampleRate, to: rawURL) else { return nil }
+        guard TapeRecorder.write(part, sampleRate: sampleRate, to: rawURL) else { return nil }
+        writtenFiles.append(rawURL)
 
         var cleanUri: String?
-        let cleaned = Denoiser.process(samples, room: room, sampleRate: sampleRate)
+        let cleaned = Denoiser.process(part, room: lastRoom, sampleRate: sampleRate)
         if TapeRecorder.write(cleaned, sampleRate: sampleRate, to: cleanURL) {
             cleanUri = cleanURL.absoluteString
+            writtenFiles.append(cleanURL)
         }
-        return Result(rawUri: rawURL.absoluteString, cleanUri: cleanUri, duration: Double(samples.count) / sampleRate)
+        return Result(rawUri: rawURL.absoluteString, cleanUri: cleanUri, duration: Double(part.count) / sampleRate)
     }
 
     // MARK: - Capture (the tap's thread)

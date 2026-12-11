@@ -1,8 +1,10 @@
 import { ActivityIndicator, Alert, Platform, StyleSheet, TouchableOpacity } from 'react-native';
 import { api } from '@/services/env';
 
-// Longest recording, matching the server's limit (upload-limits.ts)
-const MAX_RECORDING_MS = 60 * 1000;
+// Longest layer, matching the server's limit (upload-limits.ts). A take can
+// run longer, up to MAX_TAKE_SECONDS: then you pick the part to keep.
+const MAX_LAYER_SECONDS = 60;
+const MAX_TAKE_SECONDS = 5 * 60;
 // Most layers a song can have, your new take included (the album art's
 // largest layout; the server enforces it too)
 const MAX_LAYERS = 9;
@@ -40,6 +42,13 @@ import { MaterialSymbol, SYMBOL_SIZE } from '../components/materialSymbols';
 import { useMetronomeClicks, useMetronomeSettings } from '../components/metronome';
 import { RecorderSettingsButton, useRecorderSettings } from '../components/recorderSettings';
 import { TutorialProvider, TutorialStep } from '../components/tutorial';
+import TakeWindowSlider from '../components/takeWindowSlider';
+
+// 75 -> "1:15"
+const formatClock = (seconds: number) => {
+  const s = Math.max(Math.round(seconds), 0);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
 
 // First-time walkthrough of the recorder
 const RECORDER_TUTORIAL: TutorialStep[] = [
@@ -87,6 +96,14 @@ export default function Recorder(props: RecorderProps) {
   const [recordingName, setRecordingName] = useState<string>('');
   // The take's files: as recorded, and with background noise reduced
   const [takeFiles, setTakeFiles] = useState<{ raw: string; clean?: string } | null>(null);
+  // Seconds recorded so far, for the timer while recording
+  const [recordedSeconds, setRecordedSeconds] = useState(0);
+  // A take longer than a layer can be: its length, and the part you keep
+  // (your layer is that part, starting at 0:00 with the other layers)
+  const [longTake, setLongTake] = useState<{ length: number; start: number; end: number } | null>(null);
+  // Cutting the chosen part out of the take: Save waits for it
+  const [trimming, setTrimming] = useState(false);
+  const trimToken = useRef(0);
   const [isRecording, setIsRecording] = useState(false);
   // Mic and noise reduction
   const settings = useRecorderSettings();
@@ -191,6 +208,11 @@ export default function Recorder(props: RecorderProps) {
   // count's last beat, and the quiet while you wait is a sample of the
   // room's background noise for the noise reduction
   const prepareTake = async () => {
+    // A new take replaces the last one, long or not
+    trimToken.current++;
+    setLongTake(null);
+    setTrimming(false);
+    setRecordedSeconds(0);
     try {
       // Recording again: silence your previous take (always the first loaded
       // track) so you only hear the layers. The new take replaces it.
@@ -222,15 +244,37 @@ export default function Recorder(props: RecorderProps) {
     }
   };
 
-  // Recordings are capped at 60 seconds: the take stops itself there (the
-  // server also rejects anything longer)
+  // A take can run up to 5 minutes, then stops itself. The timer shows how
+  // long it's been.
   useEffect(() => {
     if (!isRecording) return;
     const timer = setInterval(() => {
-      if ((NativeAudio.getRecordingTime?.() ?? 0) * 1000 >= MAX_RECORDING_MS) stopRecording();
+      const seconds = NativeAudio.getRecordingTime?.() ?? 0;
+      setRecordedSeconds(seconds);
+      if (seconds >= MAX_TAKE_SECONDS) stopRecording();
     }, 200);
     return () => clearInterval(timer);
   }, [isRecording]);
+
+  // Writes the part of a long take from start to end as your layer's files
+  // (noise reduction runs on that part only). A newer pick wins over one
+  // still being cut.
+  const trimTake = async (start: number, end: number) => {
+    const token = ++trimToken.current;
+    setTrimming(true);
+    try {
+      const files = await NativeAudio.trimRecording?.(start, end);
+      if (token !== trimToken.current) return;
+      if (files?.raw) setTakeFiles({ raw: files.raw, clean: files.clean });
+      else throw new Error('trim returned no file');
+    } catch (e) {
+      if (token !== trimToken.current) return;
+      reportError(e, { where: 'trim take' });
+      Alert.alert("Couldn't cut that part", 'Please try moving the slider again.');
+    } finally {
+      if (token === trimToken.current) setTrimming(false);
+    }
+  };
 
   const stopping = useRef(false);
   const stopRecording = async () => {
@@ -241,9 +285,16 @@ export default function Recorder(props: RecorderProps) {
     setCountedIn(false);
     setIsRecording(false);
     try {
-      // Writes the take as recorded and with background noise reduced
-      const files = await NativeAudio.stopRecording?.();
-      if (files?.raw) setTakeFiles({ raw: files.raw, clean: files.clean });
+      // Up to a minute: writes the take as recorded and with background
+      // noise reduced. Longer: only measures it, and you pick the minute
+      // (the first one to start with).
+      const files = await NativeAudio.stopRecording?.(MAX_LAYER_SECONDS);
+      if (files?.raw) {
+        setTakeFiles({ raw: files.raw, clean: files.clean });
+      } else if (files && files.duration > MAX_LAYER_SECONDS) {
+        setLongTake({ length: files.duration, start: 0, end: MAX_LAYER_SECONDS });
+        await trimTake(0, MAX_LAYER_SECONDS);
+      }
     } catch (e) {
       reportError(e, { where: 'stop recording' });
       Alert.alert("Couldn't save the take", 'Please try recording again.');
@@ -427,7 +478,33 @@ export default function Recorder(props: RecorderProps) {
   </TouchableOpacity>);
 
   // Save top right; dimmed and disabled until there's a take and a name
-  const canSave = !!audioUri && !isRecording && recordingName.trim().length > 0;
+  const canSave = !!audioUri && !isRecording && !trimming && recordingName.trim().length > 0;
+
+  // Below the title: the timer while recording, or for a long take the
+  // slider that picks the part to keep (otherwise the usual progress bar)
+  const progressSlot = isRecording ? (
+    <Text style={styles.takeTimer}>
+      {formatClock(recordedSeconds)} / {formatClock(MAX_TAKE_SECONDS)}
+    </Text>
+  ) : longTake && !takeInProgress ? (
+    <View>
+      <TakeWindowSlider
+        duration={longTake.length}
+        start={longTake.start}
+        end={longTake.end}
+        maxLength={MAX_LAYER_SECONDS}
+        onChange={(start, end) => setLongTake((t) => t && { ...t, start, end })}
+        onChangeEnd={(start, end) => {
+          player.pause();
+          trimTake(start, end);
+        }}
+        playhead={player.isPlaying ? player.currentTime : undefined}
+      />
+      <Text style={styles.takeHint}>
+        {trimming ? 'Getting that part ready…' : `Keeping ${formatClock(longTake.end - longTake.start)}. Drag to choose up to 1 minute.`}
+      </Text>
+    </View>
+  ) : undefined;
   const rightContent = saving
     ? <ActivityIndicator color="#FF2400" accessibilityLabel="Saving" />
     : (<TouchableOpacity onPress={async () => await onSave()} disabled={!canSave} hitSlop={10}>
@@ -509,7 +586,7 @@ export default function Recorder(props: RecorderProps) {
             <TouchableOpacity style={styles.successSecondary} onPress={() => router.navigate('/feed')}>
               <Text style={styles.successSecondaryText}>Back to feed</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.successPrimary} onPress={() => { setSaveSuccess(false); setTakeFiles(null); }}>
+            <TouchableOpacity style={styles.successPrimary} onPress={() => { setSaveSuccess(false); setTakeFiles(null); setLongTake(null); }}>
               <Text style={styles.successPrimaryText}>Record more</Text>
             </TouchableOpacity>
           </View>
@@ -528,7 +605,7 @@ export default function Recorder(props: RecorderProps) {
               denoise={settings.denoise}
               onChangeDenoise={settings.setDenoise}
               metronome={metronome}
-              disabled={isRecording || takeInProgress}
+              disabled={isRecording || takeInProgress || trimming}
             />
           )}
         backgroundImageSource={newClipData.artUri}
@@ -572,6 +649,7 @@ export default function Recorder(props: RecorderProps) {
         editOptions={{ onNameChange: (newName: string) => setRecordingName(newName), name: recordingName }}
         updateClip={needsRoom ? (index: number) => confirmRemoveLayer(index) : updateClip}
         pickToRemove={needsRoom}
+        progressSlot={progressSlot}
       />
 
     </View>
@@ -616,6 +694,20 @@ const styles = StyleSheet.create({
   pickHint: {
     color: '#fff',
     fontSize: 14,
+  },
+  // Same height as the progress bar it replaces, so nothing jumps
+  takeTimer: {
+    color: '#FF2400',
+    fontSize: 14,
+    fontVariant: ['tabular-nums'],
+    textAlign: 'center',
+    lineHeight: 44,
+  },
+  takeHint: {
+    color: 'rgba(255,255,255,0.6)',
+    fontSize: 12,
+    textAlign: 'center',
+    marginTop: -6,
   },
 
   successOverlay: {

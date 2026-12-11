@@ -2,7 +2,7 @@ import Color from 'color';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
 import { useTabPath } from './tabBar';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getLoadedSongKey, setLoadedSongKey } from '../api/mediaCache';
 import {
     Animated,
@@ -65,6 +65,9 @@ type Props = {
     editOptions?: EditOptions;
     // When the song changes while playing, start the new one automatically
     continuePlayingOnSongChange?: boolean;
+    // Recorder: shown in place of the progress bar (the take's timer while
+    // recording, or the slider that picks the minute to keep)
+    progressSlot?: ReactNode;
 };
 
 export default function PlayerControls(props: Props) {
@@ -303,6 +306,9 @@ export default function PlayerControls(props: Props) {
             {/* Always rendered so the layout doesn't jump when the song finishes
                 loading. On the recorder it's hidden (invisible and untouchable,
                 but still taking its space) until there's audio with a length. */}
+            {props.progressSlot ? (
+                <View style={styles.progress}>{props.progressSlot}</View>
+            ) : (
             <View
                 style={recorderHidesPlayback && styles.progressHidden}
                 pointerEvents={recorderHidesPlayback ? 'none' : 'auto'}
@@ -316,6 +322,7 @@ export default function PlayerControls(props: Props) {
                     style={styles.progress}
                 />
             </View>
+            )}
 
             <TransportControls
                 isPlaying={player.isPlaying}
