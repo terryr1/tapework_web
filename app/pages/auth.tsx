@@ -27,7 +27,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQueryClient } from '@tanstack/react-query';
 import { preloadSong } from '../api/mediaCache';
 import { SAVED_SONG_KEY } from '../components/NowPlayingContext';
-import { getPhotoReviewState, getRandomClipUrl, isProfileComplete, useUserInfo, waitForPhotoReview } from '../api/tapeworkFunctions';
+import { getRandomClipUrl, isProfileComplete, uploadProfilePhoto, useUserInfo } from '../api/tapeworkFunctions';
 import { reportError } from '@/services/crashReporting';
 import { Reel } from '../components/mixtape/reel';
 import PlaybackProgressBar from '../components/playbackProgressBar';
@@ -123,97 +123,31 @@ export default function Auth() {
 
         if (result.canceled) return;
 
-        const getExtension = (asset: ImagePicker.ImagePickerAsset) => {
-            const uri = asset.uri;
-            const parts = uri.split(".");
-            return parts[parts.length - 1]; // "jpg", "png", etc.
-        }
-
-
-        const id = Date.now().toString();
-        const fileExt = getExtension(result.assets[0]);
-        const fileName = `${id}.${fileExt}`;
-
-        setImage(result.assets[0].uri);
+        const uri = result.assets[0].uri;
+        setImage(uri);
         setPhotoStatus('checking');
 
-        const imageUri = result.assets[0].uri;
-        const response = await fetch(imageUri);
-        const blob = await response.blob();
-
-        const getUploadUrl = async () => {
-            const idToken = await auth.currentUser?.getIdToken();
-
-            const response = await fetch(api('/get-upload-url'), {
-                method: "POST",
-                headers: {
-                    "Authorization": `Bearer ${idToken}`,
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({ fileName: fileName, mediaType: 'image' })
-            });
-            return response;
-        }
-
-        // To tell when the server has checked the new photo
         const signedInUser = auth.currentUser;
-        const reviewBefore = signedInUser
-            ? await getPhotoReviewState(signedInUser)
-            : { updatedAt: 0, rejectedAt: 0 };
-
-        getUploadUrl()
-            .then(async response => {
-                const data = await response.json(); // <-- Parse the JSON body
-                console.log("Upload URL:", data.uploadUrl);
-
-                try {
-                    if (!data.uploadUrl) {
-                        throw new Error('no upload url');
-                    }
-
-                    console.log('startng upload');
-                    // const arrayBuffer = await file.arrayBuffer();
-                    // console.log(arrayBuffer);
-
-                    const response = await fetch(data.uploadUrl, {
-                        method: 'PUT',
-                        body: blob,
-                        headers: {
-                            "content-type": 'application/octet-stream',
-                            'x-goog-meta-parent-composite-id': ''
-                        },
-                    });
-
-                    console.log('finished upload');
-                    if (!response.ok) throw new Error(`upload failed (${response.status})`);
-
-                    // The server checks the photo for explicit content
-                    // before using it. Take it off the screen if it's refused.
-                    if (signedInUser) {
-                        const review = await waitForPhotoReview(signedInUser, reviewBefore);
-                        if (review === 'rejected') {
-                            setImage(null);
-                            setPhotoStatus('none');
-                            Alert.alert('Photo not allowed', "This photo can't be used because it may contain explicit content. Please choose another.");
-                            return;
-                        }
-                        // (A slow check still counts as done: the server
-                        // removes the photo later if it turns out explicit)
-                    }
-                    setPhotoStatus('ready');
-                } catch (error) {
-                    console.log(error);
-                    setImage(null);
-                    setPhotoStatus('none');
-                    Alert.alert("Couldn't upload your photo", 'Please try again.');
-                }
-            })
-            .catch(error => {
-                console.error(error);
+        if (!signedInUser) return;
+        try {
+            // The same upload the settings screen uses
+            const review = await uploadProfilePhoto(signedInUser, uri);
+            if (review === 'rejected') {
                 setImage(null);
                 setPhotoStatus('none');
-                Alert.alert("Couldn't upload your photo", 'Please check your connection and try again.');
-            });
+                Alert.alert('Photo not allowed', "This photo can't be used because it may contain explicit content. Please choose another.");
+                return;
+            }
+            // (A slow check still counts as done: the server removes the
+            // photo later if it turns out explicit)
+            setPhotoStatus('ready');
+        } catch (error) {
+            console.log(error);
+            reportError(error, { where: 'account setup photo upload' });
+            setImage(null);
+            setPhotoStatus('none');
+            Alert.alert("Couldn't upload your photo", 'Please try again.');
+        }
     };
 
     const [request, response, googlePromptAsync] = AuthSession.useAuthRequest(
@@ -241,6 +175,14 @@ export default function Auth() {
             },
             body: JSON.stringify({ name, handle })
         }).then((res) => {
+            if (res.status === 409) {
+                Alert.alert('That handle is taken', 'Please choose another one.');
+                return;
+            }
+            if (res.status === 400) {
+                Alert.alert('Check your handle', 'Use 2 to 30 letters, numbers, dots or underscores.');
+                return;
+            }
             if (!res.ok) throw new Error(`update-user failed (${res.status})`);
             // The saved profile now has a name and handle; update the app's
             // copy too, or the tabs would see the old empty one and send the
@@ -546,9 +488,7 @@ export default function Auth() {
                                 >
                                     {savingProfile
                                         ? <ActivityIndicator color="#fff" accessibilityLabel="Saving" />
-                                        : <Text style={styles.authButtonText}>
-                                            {photoStatus === 'checking' ? 'Checking photo…' : photoStatus === 'none' ? 'Add a photo to continue' : 'Continue'}
-                                        </Text>}
+                                        : <Text style={styles.authButtonText}>Continue</Text>}
                                 </TouchableOpacity>
                             </View>
                         ) : null}

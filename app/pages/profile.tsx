@@ -166,12 +166,21 @@ export default function Profile() {
                 headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify({ name: name.trim(), handle: handle.trim() }),
             });
+            if (res.status === 409) {
+                Alert.alert('That handle is taken', 'Please choose another one.');
+                return;
+            }
+            if (res.status === 400) {
+                Alert.alert('Check your handle', 'Use 2 to 30 letters, numbers, dots or underscores.');
+                return;
+            }
             if (!res.ok) throw new Error(`update failed (${res.status})`);
             setEditing(false);
             refreshEverywhere(name.trim());
         } catch (e) {
             console.error('Save profile error', e);
             reportError(e, { where: 'save profile' });
+            Alert.alert("Couldn't save your profile", 'Please try again.');
         } finally {
             setSaving(false);
         }

@@ -336,3 +336,33 @@ export async function deleteAccount(user: User) {
     });
     if (!res.ok) throw new ApiError(res.status, `delete account failed (${res.status})`);
 }
+
+/**
+ * Uploads a new profile photo and waits for the server's explicit-content
+ * check. The same steps the settings screen has always used. Throws (with
+ * the failing step and status in the message) if the upload fails.
+ */
+export async function uploadProfilePhoto(user: User, uri: string): Promise<'approved' | 'rejected' | 'timeout'> {
+    const ext = uri.split('.').pop() || 'jpg';
+    const reviewBefore = await getPhotoReviewState(user);
+    const idToken = await user.getIdToken();
+    const urlRes = await fetch(api('/get-upload-url'), {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileName: `${user.uid}.${ext}`, mediaType: 'image' }),
+    });
+    const text = await urlRes.text();
+    let uploadUrl: string | undefined;
+    try { uploadUrl = JSON.parse(text)?.uploadUrl; } catch { /* not JSON: reported below */ }
+    if (!urlRes.ok || !uploadUrl) {
+        throw new ApiError(urlRes.status, `upload link failed (${urlRes.status}): ${text.slice(0, 200)}`);
+    }
+    const blob = await (await fetch(uri)).blob();
+    const putRes = await fetch(uploadUrl, {
+        method: 'PUT',
+        body: blob,
+        headers: { 'content-type': 'application/octet-stream' },
+    });
+    if (!putRes.ok) throw new ApiError(putRes.status, `photo upload failed (${putRes.status}): ${(await putRes.text()).slice(0, 200)}`);
+    return waitForPhotoReview(user, reviewBefore);
+}
