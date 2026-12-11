@@ -53,6 +53,8 @@ const ART_SIZE = Dimensions.get('window').width * ART_WIDTH_PERCENTAGE;
 const ART_CORNER_RADIUS = 5;
 const REEL_SIZE = 90 * ART_WIDTH_PERCENTAGE;
 const BUTTON_HEIGHT = 50;
+// Space between the handle box and Continue while the keyboard is open
+const CONTINUE_GAP = 12;
 // Sign-in buttons: about the size of the original Apple button (200×44)
 const SIGN_IN_BUTTON_WIDTH = 220;
 const SIGN_IN_BUTTON_HEIGHT = 44;
@@ -358,6 +360,22 @@ export default function Auth() {
     const panelRef = useRef<View>(null);
     const keyboardShift = useRef(new Animated.Value(0)).current;
     const currentShift = useRef(0);
+
+    // --- Continue: halfway between the handle box and the screen's bottom ---
+    // (Above the keyboard while it's open.) Placed on the screen, not in the
+    // fields' column, so its spot doesn't move the fields.
+    const [fieldsBottom, setFieldsBottom] = useState(0);
+    const continueTop = useRef(new Animated.Value(0)).current;
+    const continueRest = useRef(0);
+    const keyboardOpen = useRef(false);
+    const animateContinue = (top: number | null, duration?: number) => {
+        keyboardOpen.current = top !== null;
+        Animated.timing(continueTop, {
+            toValue: top ?? continueRest.current,
+            duration: duration || 250,
+            useNativeDriver: false,
+        }).start();
+    };
     useEffect(() => {
         const animateTo = (value: number, duration?: number) => {
             currentShift.current = value;
@@ -366,13 +384,19 @@ export default function Auth() {
         const onShow = (event: KeyboardEvent) => {
             const keyboardTop = event.endCoordinates.screenY;
             panelRef.current?.measureInWindow((_x, y, _w, height) => {
-                // Measured with any shift already applied, so adjust from it
-                const overlap = y + height + 16 - keyboardTop;
+                // Room under the fields for Continue, which sits just above
+                // the keyboard while it's open. Measured with any shift
+                // already applied, so adjust from it.
+                const overlap = y + height + CONTINUE_GAP + BUTTON_HEIGHT + 16 - keyboardTop;
                 const next = Math.min(currentShift.current - overlap, 0);
                 if (next !== currentShift.current) animateTo(next, event.duration);
+                animateContinue(keyboardTop - 16 - BUTTON_HEIGHT, event.duration);
             });
         };
-        const onHide = (event: KeyboardEvent) => animateTo(0, event?.duration);
+        const onHide = (event: KeyboardEvent) => {
+            animateTo(0, event?.duration);
+            animateContinue(null, event?.duration);
+        };
         const showSub = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', onShow);
         const hideSub = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', onHide);
         return () => { showSub.remove(); hideSub.remove(); };
@@ -382,6 +406,13 @@ export default function Auth() {
     // so the reel's center is halfway down it
     const [artAreaHeight, setArtAreaHeight] = useState(0);
     const [screenHeight, setScreenHeight] = useState(0);
+
+    // Continue's resting spot, once the fields and screen are measured
+    useEffect(() => {
+        if (!fieldsBottom || !screenHeight) return;
+        continueRest.current = (fieldsBottom + screenHeight) / 2 - BUTTON_HEIGHT / 2;
+        if (!keyboardOpen.current) continueTop.setValue(continueRest.current);
+    }, [fieldsBottom, screenHeight]);
     const headerHeight = insets.top + 8 + HEADER_ROW_HEIGHT;
     const artBottom = headerHeight + artAreaHeight / 2 + ART_SIZE / 2;
 
@@ -466,7 +497,17 @@ export default function Auth() {
                     {/* What's actually shown, over the same space */}
                     <Animated.View style={[StyleSheet.absoluteFill, styles.panel, { transform: [{ translateY: keyboardShift }] }]}>
                         {userDataRequired ? (
-                            <View style={styles.panelInner} ref={panelRef} collapsable={false}>
+                            <View
+                                style={styles.panelInner}
+                                ref={panelRef}
+                                collapsable={false}
+                                // Where the handle box ends on screen (before any
+                                // keyboard shift), for placing Continue
+                                onLayout={() => {
+                                    if (currentShift.current !== 0) return;
+                                    panelRef.current?.measureInWindow((_x, y, _w, h) => setFieldsBottom(y + h));
+                                }}
+                            >
                                 <TextInput
                                     style={styles.field}
                                     placeholder="Name"
@@ -487,19 +528,27 @@ export default function Auth() {
                                     onChangeText={setHandle}
                                     returnKeyType="done"
                                 />
-                                <TouchableOpacity
-                                    style={[styles.authButton, styles.continueButton, (!canContinue || savingProfile) && styles.authButtonDisabled]}
-                                    disabled={!canContinue || savingProfile}
-                                    onPress={updateUserInfo}
-                                    activeOpacity={0.8}
-                                >
-                                    <Text style={[styles.authButtonText, styles.continueText]}>Continue</Text>
-                                </TouchableOpacity>
                             </View>
                         ) : null}
                     </Animated.View>
                 </View>
             </View>
+
+            {/* Continue: halfway between the handle box and the bottom of the
+                screen (just above the keyboard while it's open) */}
+            {userDataRequired && fieldsBottom > 0 && screenHeight > 0 && (
+                <Animated.View style={[styles.continueFloat, { top: continueTop }]}>
+                    <TouchableOpacity
+                        style={[styles.authButton, styles.continueButton, (!canContinue || savingProfile) && styles.authButtonDisabled]}
+                        disabled={!canContinue || savingProfile}
+                        onPress={updateUserInfo}
+                        activeOpacity={0.8}
+                        hitSlop={10}
+                    >
+                        <Text style={[styles.authButtonText, styles.continueText]}>Continue</Text>
+                    </TouchableOpacity>
+                </Animated.View>
+            )}
 
             {/* Sign-in buttons, centered between the art's bottom edge and the
                 bottom of the screen. Floating, so they can't move the reel. */}
@@ -710,8 +759,17 @@ const styles = StyleSheet.create({
     authButtonDisabled: {
         opacity: 0.4,
     },
+    // Continue's row, placed on the screen (top is set in code)
+    continueFloat: {
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        alignItems: 'center',
+        zIndex: 10,
+    },
     // Account setup's Continue: just the word, no box, in the app's font
     continueButton: {
+        paddingHorizontal: 24,
         backgroundColor: 'transparent',
     },
     continueText: {
