@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, GATEWAY_URL } from '@/services/env';
 import { User } from "firebase/auth";
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { setImageVersion } from "../constants";
 
 // Cached data shows instantly; after 30 seconds it's refreshed in the
@@ -152,6 +153,16 @@ export const waitForPhotoReview = async (
  */
 export const isProfileComplete = (response: any) =>
     !!response?.userData?.name && !!response?.userData?.handle;
+
+// Remembered on the phone once an account's setup is done, so the app can
+// open straight on the feed for it. Without it (a new account, or the first
+// launch after this was added) the app opens on the sign-in page, which
+// checks the profile and goes on to setup or the feed.
+const setupDoneKey = (uid: string) => `setupDone:${uid}`;
+export const rememberSetupDone = (uid: string) =>
+    AsyncStorage.setItem(setupDoneKey(uid), '1').catch(() => { });
+export const isSetupDoneHere = async (uid: string) =>
+    (await AsyncStorage.getItem(setupDoneKey(uid)).catch(() => null)) === '1';
 
 export function useUserInfo(user: User | null, enabled = true) {
     return useQuery({
