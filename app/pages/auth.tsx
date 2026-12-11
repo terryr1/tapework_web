@@ -1,5 +1,5 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
-import { api, GOOGLE_CLIENT_ID, SUPPORT_EMAIL } from '@/services/env';
+import { api, APP_ENV, GOOGLE_CLIENT_ID, SUPPORT_EMAIL } from '@/services/env';
 import * as AuthSession from 'expo-auth-session';
 import * as Google from "expo-auth-session/providers/google";
 import * as ImagePicker from 'expo-image-picker';
@@ -146,7 +146,9 @@ export default function Auth() {
             reportError(error, { where: 'account setup photo upload' });
             setImage(null);
             setPhotoStatus('none');
-            Alert.alert("Couldn't upload your photo", 'Please try again.');
+            // Beta shows the actual error, to find what's failing
+            const detail = APP_ENV === 'beta' ? `\n\n(${String((error as any)?.message ?? error).slice(0, 300)})` : '';
+            Alert.alert("Couldn't upload your photo", `Please try again.${detail}`);
         }
     };
 
