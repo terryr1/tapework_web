@@ -1,7 +1,10 @@
 # A new native build (about $2 each on EAS), by hand. Needed when native
 # code changed; otherwise the update workflows are enough.
-#   testflight   beta backend, sent to TestFlight
+#   preview      beta backend, installs straight onto your registered phone
+#                from its expo.dev page (no TestFlight wait)
+#   testflight   beta backend, sent to TestFlight for testers
 #   production   production backend, sent to App Store Connect for review
+# Preview and testflight builds both get every beta update.
 name: Build
 
 on:
@@ -10,8 +13,8 @@ on:
       profile:
         description: Which build
         type: choice
-        options: [testflight, production]
-        default: testflight
+        options: [preview, testflight, production]
+        default: preview
 
 jobs:
   build:
@@ -35,7 +38,13 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
 
-      # Sends it to App Store Connect when done, with the App Store Connect
-      # API key saved in EAS (eas credentials)
-      - name: Build and submit
-        run: eas build --profile ${{ inputs.profile }} --platform ios --non-interactive --no-wait --auto-submit
+      # Preview installs from its expo.dev page; the others are sent to App
+      # Store Connect when done (needs the App Store Connect API key saved in
+      # EAS: eas credentials). The build's link is in this step's output.
+      - name: Build
+        run: |
+          if [ "${{ inputs.profile }}" = "preview" ]; then
+            eas build --profile preview --platform ios --non-interactive --no-wait
+          else
+            eas build --profile ${{ inputs.profile }} --platform ios --non-interactive --no-wait --auto-submit
+          fi
