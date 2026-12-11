@@ -63,7 +63,7 @@ const CONFIGS: Record<AppEnv, EnvConfig> = {
         },
         // The iOS OAuth client (CLIENT_ID in GoogleService-Info.production.plist).
         // Only exists once Google sign-in is turned on for the project.
-        googleClientId: '',
+        googleClientId: '22340414755-pufhagit6cgr6o09f4d53f3l74i6mijv.apps.googleusercontent.com',
     },
 };
 
