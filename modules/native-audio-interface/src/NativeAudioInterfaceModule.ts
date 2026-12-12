@@ -50,9 +50,7 @@ declare class NativeAudioInterfaceModule extends NativeModule<NativeAudioInterfa
   startRecording?(): void;
   getRecordingTime?(): number;
   stopRecording?(maxSeconds?: number): Promise<TakeFiles | null>;
-  // keepPosition (recording over layers): the part keeps its place in the
-  // take, silent before start, so it still lines up with the layers
-  trimRecording?(start: number, end: number, keepPosition?: boolean): Promise<TakeFiles | null>;
+  trimRecording?(start: number, end: number): Promise<TakeFiles | null>;
   cancelRecording?(): void;
   getDominantColor(imageUri: string): Promise<string>;
   toggleTrack(index: number, enabled: boolean): Promise<void>;

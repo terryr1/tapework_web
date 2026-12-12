@@ -286,11 +286,9 @@ public class NativeAudioInterfaceModule: Module {
         }
 
         /// The part of the last take from `start` to `end` seconds, as
-        /// { raw, clean, duration } like stopRecording. `keepPosition`
-        /// (recording over layers): the part stays in its place, silent
-        /// before `start`, so it still lines up with the layers.
-        AsyncFunction("trimRecording") { (start: Double, end: Double, keepPosition: Bool?) -> [String: Any]? in
-            guard let result = self.recorder.trim(start: start, end: end, keepPosition: keepPosition ?? false) else { return nil }
+        /// { raw, clean, duration } like stopRecording
+        AsyncFunction("trimRecording") { (start: Double, end: Double) -> [String: Any]? in
+            guard let result = self.recorder.trim(start: start, end: end) else { return nil }
             return NativeAudioInterfaceModule.takeFiles(result)
         }
 

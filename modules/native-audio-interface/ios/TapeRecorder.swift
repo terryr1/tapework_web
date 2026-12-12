@@ -147,26 +147,14 @@ final class TapeRecorder {
     }
 
     /// Writes the part of the last take from `start` to `end` (seconds) as
-    /// its two files. `keepPosition` (recording over layers): the part stays
-    /// where it was in the take, so it still lines up with the layers. The
-    /// file runs from 0:00 to `end`, silent before `start`. Otherwise the
-    /// part starts the file.
-    func trim(start: Double, end: Double, keepPosition: Bool = false) -> Result? {
+    /// its two files
+    func trim(start: Double, end: Double) -> Result? {
         takeLock.lock(); defer { takeLock.unlock() }
         guard !lastTake.isEmpty else { return nil }
         let first = min(max(Int(start * sampleRate), 0), lastTake.count)
         let last = min(max(Int(end * sampleRate), first), lastTake.count)
         guard last > first else { return nil }
-        guard keepPosition else { return write(lastTake[first..<last]) }
-
-        var part = Array(lastTake[0..<last])
-        for i in 0..<first { part[i] = 0 }
-        // A short fade in where the sound starts, so it doesn't click
-        let fade = min(Int(0.01 * sampleRate), last - first)
-        if first > 0 && fade > 0 {
-            for i in 0..<fade { part[first + i] *= Float(i) / Float(fade) }
-        }
-        return write(part[...])
+        return write(lastTake[first..<last])
     }
 
     /// The take's two files, replacing any written before for it
