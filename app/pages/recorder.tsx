@@ -589,8 +589,12 @@ export default function Recorder(props: RecorderProps) {
           <Text style={styles.successTitle}>Shared!</Text>
           <Text style={styles.successSubtitle}>Your layer has been added to the feed</Text>
           <View style={styles.successButtons}>
-            <TouchableOpacity style={styles.successSecondary} onPress={() => router.navigate('/feed')}>
-              <Text style={styles.successSecondaryText}>Back to feed</Text>
+            {/* Back to the page the recorder was opened from (feed, your
+                page, an artist's page...), like the header's back button */}
+            <TouchableOpacity style={styles.successSecondary} onPress={() => {
+              router.canGoBack() ? router.back() : router.navigate('/feed');
+            }}>
+              <Text style={styles.successSecondaryText}>Go back</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.successPrimary} onPress={() => { setSaveSuccess(false); setTakeFiles(null); setLongTake(null); }}>
               <Text style={styles.successPrimaryText}>Record more</Text>
