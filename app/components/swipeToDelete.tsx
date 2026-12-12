@@ -4,7 +4,7 @@ import ReanimatedSwipeable, { SwipeableMethods } from 'react-native-gesture-hand
 import Animated, { SharedValue, useAnimatedStyle } from 'react-native-reanimated';
 import { MaterialSymbol } from './materialSymbols';
 
-// Width of the red delete button revealed by swiping
+// Width of each button revealed by swiping (edit, then delete)
 const ACTION_WIDTH = 72;
 
 type Props = {
@@ -12,12 +12,14 @@ type Props = {
     // Deletes the row. Tapping the revealed button calls it straight away
     // (no confirmation). Resolve false if it failed, to close the row again.
     onDelete: () => Promise<boolean>;
+    // When given, an edit button shows left of delete
+    onEdit?: () => void;
     enabled?: boolean;
     containerStyle?: StyleProp<ViewStyle>;
 };
 
-/** A row that swipes left to reveal a delete button */
-export default function SwipeToDelete({ children, onDelete, enabled = true, containerStyle }: Props) {
+/** A row that swipes left to reveal edit (optional) and delete buttons */
+export default function SwipeToDelete({ children, onDelete, onEdit, enabled = true, containerStyle }: Props) {
     const swipeable = useRef<SwipeableMethods>(null);
     const [deleting, setDeleting] = useState(false);
 
@@ -34,15 +36,29 @@ export default function SwipeToDelete({ children, onDelete, enabled = true, cont
         }
     };
 
+    const edit = () => {
+        // Closed again for when you come back from editing
+        swipeable.current?.close();
+        onEdit?.();
+    };
+
+    const width = ACTION_WIDTH * (onEdit ? 2 : 1);
+
     return (
         <ReanimatedSwipeable
             ref={swipeable}
             friction={1.5}
-            rightThreshold={ACTION_WIDTH / 2}
+            rightThreshold={width / 2}
             overshootRight={false}
             containerStyle={containerStyle}
             renderRightActions={(_progress, translation) => (
-                <DeleteAction translation={translation} deleting={deleting} onPress={remove} />
+                <Actions
+                    translation={translation}
+                    width={width}
+                    deleting={deleting}
+                    onDelete={remove}
+                    onEdit={onEdit ? edit : undefined}
+                />
             )}
         >
             {children}
@@ -50,21 +66,35 @@ export default function SwipeToDelete({ children, onDelete, enabled = true, cont
     );
 }
 
-function DeleteAction({ translation, deleting, onPress }: {
+function Actions({ translation, width, deleting, onDelete, onEdit }: {
     translation: SharedValue<number>;
+    width: number;
     deleting: boolean;
-    onPress: () => void;
+    onDelete: () => void;
+    onEdit?: () => void;
 }) {
     // Slides in from the right edge with the row, so it never shows through
     // the (see-through) row while dragging
     const style = useAnimatedStyle(() => ({
-        transform: [{ translateX: Math.max(0, ACTION_WIDTH + translation.value) }],
+        transform: [{ translateX: Math.max(0, width + translation.value) }],
     }));
     return (
-        <Animated.View style={[styles.action, style]}>
+        <Animated.View style={[styles.actions, { width }, style]}>
+            {onEdit && (
+                <Pressable
+                    style={[styles.button, styles.editButton]}
+                    onPress={onEdit}
+                    disabled={deleting}
+                    accessibilityRole="button"
+                    accessibilityLabel="Edit tape"
+                    hitSlop={6}
+                >
+                    <MaterialSymbol name="edit" size={24} color="#fff" />
+                </Pressable>
+            )}
             <Pressable
-                style={styles.button}
-                onPress={onPress}
+                style={[styles.button, styles.deleteButton]}
+                onPress={onDelete}
                 disabled={deleting}
                 accessibilityRole="button"
                 accessibilityLabel="Delete tape"
@@ -79,15 +109,21 @@ function DeleteAction({ translation, deleting, onPress }: {
 }
 
 const styles = StyleSheet.create({
-    action: {
-        width: ACTION_WIDTH,
-        paddingLeft: 8,
+    actions: {
+        flexDirection: 'row',
     },
     button: {
         flex: 1,
-        backgroundColor: '#FF2400',
+        marginLeft: 8,
         borderRadius: 10,
         alignItems: 'center',
         justifyContent: 'center',
+    },
+    // Same see-through white as the selected row, so red stays for delete
+    editButton: {
+        backgroundColor: 'rgba(255,255,255,0.18)',
+    },
+    deleteButton: {
+        backgroundColor: '#FF2400',
     },
 });

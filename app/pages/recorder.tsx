@@ -22,6 +22,7 @@ import { fetch } from 'expo/fetch';
 import { getAuth } from 'firebase/auth';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   useAnimatedStyle,
   useSharedValue
@@ -122,8 +123,15 @@ export default function Recorder(props: RecorderProps) {
   const router = useRouter();
   // newRecording "1": start blank. Otherwise record over a song: compositeId
   // if given (feed or artist page's current song), else the feed's song.
-  const { newRecording, compositeId } = useLocalSearchParams<{ newRecording?: string; compositeId?: string }>();
-  const isNewRecording = String(newRecording) === '1';
+  // editCompositeId: edit one of your tapes. It opens as it was saved (your
+  // layer, the layers under it, the mix and the name). Save with no new
+  // take keeps your audio and saves the rest; record a new take and Save
+  // replaces your layer in that same tape.
+  const { newRecording, compositeId, editCompositeId } = useLocalSearchParams<{ newRecording?: string; compositeId?: string; editCompositeId?: string }>();
+  const editingId = typeof editCompositeId === 'string' && editCompositeId ? editCompositeId : '';
+  const isEditing = !!editingId;
+  const isNewRecording = !isEditing && String(newRecording) === '1';
+  const queryClient = useQueryClient();
   const [clipDataList, setClipDataList] = useState<ClipDetails[]>([]);
   const [newClipData, setNewClipData] = useState<ClipDetails>({
     title: '',
@@ -349,10 +357,36 @@ export default function Recorder(props: RecorderProps) {
 
   // The song to record over. The feed and artist page store each song's data
   // as it's shown, so this is usually already cached.
-  const { data: chosenSongResponse } = useClip(user, compositeId || '');
+  const { data: chosenSongResponse } = useClip(user, compositeId || '', !isEditing);
   const backingSong = compositeId ? chosenSongResponse : randomClipResponse;
 
+  // Editing: the tape as saved. Its newest layer is yours (the tile you
+  // record on); the rest are the layers it was recorded over.
+  const { data: editedTape } = useClip(user, editingId, isEditing);
+  const editLoaded = useRef(false);
   useEffect(() => {
+    if (!isEditing || !editedTape?.clipData?.length || editLoaded.current) return;
+    const [own] = editedTape.clipData;
+    if (own?.artistId !== user.uid) {
+      Alert.alert("Can't edit this tape", 'You can only edit your own tapes.');
+      router.canGoBack() ? router.back() : router.navigate('/feed');
+      return;
+    }
+    editLoaded.current = true;
+    setRecordingName(editedTape.compositeData?.title || own.title || '');
+    const token = ++songToken.current;
+    let loaded: any[] = [];
+    loadSongInTwoSteps(editedTape.clipData, (update) => {
+      loaded = update(loaded);
+      const [mine, ...others] = loaded;
+      if (mine) setNewClipData((prev) => ({ ...prev, ...mine, enabled: true }));
+      setClipDataList(others);
+    }, () => token === songToken.current);
+  }, [isEditing, editedTape]);
+
+  useEffect(() => {
+    // Editing loads its layers above
+    if (isEditing) return;
     if (isNewRecording) {
       // Blank recording: no backing tracks. Also cancels a backing song that
       // was still loading when New was tapped.
@@ -369,6 +403,8 @@ export default function Recorder(props: RecorderProps) {
   }, [backingSong, isNewRecording]);
 
   useEffect(() => {
+    // Editing: your tile is your saved layer (set above)
+    if (isEditing) return;
     if (userResponse) {
       setNewClipData({
         title: 'New Recording',
@@ -388,8 +424,39 @@ export default function Recorder(props: RecorderProps) {
   // analysis later. The server still marks a song explicit when a layer it
   // keeps is explicit.)
 
+  // After saving: the tape's lists and players show the new version
+  const refreshTapes = () => {
+    queryClient.invalidateQueries({ queryKey: ['artistClips'] });
+    queryClient.invalidateQueries({ queryKey: ['clip'] });
+    queryClient.invalidateQueries({ queryKey: ['likedClips'] });
+  };
+
+  // Editing with no new take: your audio stays exactly as it is; the name,
+  // the volumes and which layers stay are saved to the same tape
+  const saveEdit = async (title: string, keptClipIds: string, volumes: string) => {
+    setSaving(true);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch(api('/update-composite'), {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ compositeId: editingId, title, clipIds: keptClipIds, volumes }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw Object.assign(new Error(`update-composite failed (${res.status})`), { message2: body?.message });
+      }
+      refreshTapes();
+      setSaveSuccess(true);
+    } catch (error: any) {
+      reportError(error, { where: 'save tape edit' });
+      Alert.alert("Couldn't save your changes", error?.message2 ?? 'Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const onSave = async () => {
-    const file = new File(audioUri);
     const title = recordingName.trim();
     if (!title) return;
     // Your own take turned off (or at 0%) would save a silent layer
@@ -407,6 +474,15 @@ export default function Recorder(props: RecorderProps) {
 
     // Spinner in place of Save until the upload finishes (or fails)
     if (saving) return;
+
+    // Editing without re-recording: nothing to upload
+    if (isEditing && !takeFiles) {
+      const allVolumes = [volumes, newClipData.id ? `${newClipData.id}:${ownVolume}` : ''].filter(Boolean).join(',');
+      await saveEdit(title, keptClipIds, allVolumes);
+      return;
+    }
+
+    const file = new File(audioUri);
     setSaving(true);
 
     const getUploadUrl = async () => {
@@ -425,6 +501,8 @@ export default function Recorder(props: RecorderProps) {
           // The mix (signed into the upload link, so sent the same below)
           ...(volumes ? { volumes } : {}),
           ownVolume,
+          // Editing: this take replaces your layer in that tape
+          ...(isEditing ? { replaceCompositeId: editingId } : {}),
         })
       });
       return response;
@@ -433,8 +511,10 @@ export default function Recorder(props: RecorderProps) {
     getUploadUrl()
       .then(async response => {
         // Daily limit reached (10 recordings a day): say so instead of failing quietly
-        if (response.status === 403) {
-          Alert.alert('Account suspended', "This account can't post recordings.");
+        if (response.status === 403 || response.status === 404) {
+          const body = await response.json().catch(() => ({}));
+          if (body?.error === 'banned') Alert.alert('Account suspended', "This account can't post recordings.");
+          else Alert.alert("Couldn't save your recording", body?.message ?? 'Please try again.');
           return;
         }
         if (response.status === 429) {
@@ -458,10 +538,14 @@ export default function Recorder(props: RecorderProps) {
               'x-goog-meta-clip-ids': keptClipIds,
               ...(volumes ? { 'x-goog-meta-volumes': volumes } : {}),
               'x-goog-meta-own-volume': ownVolume,
+              ...(isEditing ? { 'x-goog-meta-replace-composite': editingId } : {}),
             },
           });
           // fetch doesn't throw on a rejected upload, so check the status
           if (!put.ok) throw new Error(`upload failed (${put.status}): ${(await put.text()).slice(0, 300)}`);
+          // The server makes (or, editing, updates) the tape a moment after
+          // the upload: refresh the page you go back to then
+          setTimeout(refreshTapes, 4000);
           setSaveSuccess(true);
 
         } catch (error) {
@@ -486,7 +570,9 @@ export default function Recorder(props: RecorderProps) {
   </TouchableOpacity>);
 
   // Save top right; dimmed and disabled until there's a take and a name
-  const canSave = !!audioUri && !isRecording && !trimming && recordingName.trim().length > 0;
+  // Editing can save without a new take (your saved layer stays)
+  const hasAudio = !!audioUri || (isEditing && !!newClipData.id);
+  const canSave = hasAudio && !isRecording && !trimming && recordingName.trim().length > 0;
 
   // Below the title: the timer while recording, or after a take the slider
   // that picks the part to keep (before any take, the usual progress bar)
@@ -586,8 +672,8 @@ export default function Recorder(props: RecorderProps) {
       {saveSuccess && (
         <View style={styles.successOverlay}>
           <Text style={styles.successEmoji}>✅</Text>
-          <Text style={styles.successTitle}>Shared!</Text>
-          <Text style={styles.successSubtitle}>Your layer has been added to the feed</Text>
+          <Text style={styles.successTitle}>{isEditing ? 'Saved!' : 'Shared!'}</Text>
+          <Text style={styles.successSubtitle}>{isEditing ? 'Your tape has been updated' : 'Your layer has been added to the feed'}</Text>
           <View style={styles.successButtons}>
             {/* Back to the page the recorder was opened from (feed, your
                 page, an artist's page...), like the header's back button */}
@@ -596,9 +682,12 @@ export default function Recorder(props: RecorderProps) {
             }}>
               <Text style={styles.successSecondaryText}>Go back</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.successPrimary} onPress={() => { setSaveSuccess(false); setTakeFiles(null); setLongTake(null); }}>
-              <Text style={styles.successPrimaryText}>Record more</Text>
-            </TouchableOpacity>
+            {/* (Editing saves over the same tape, so there's nothing more to record) */}
+            {!isEditing && (
+              <TouchableOpacity style={styles.successPrimary} onPress={() => { setSaveSuccess(false); setTakeFiles(null); setLongTake(null); }}>
+                <Text style={styles.successPrimaryText}>Record more</Text>
+              </TouchableOpacity>
+            )}
           </View>
         </View>
       )}

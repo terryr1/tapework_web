@@ -505,6 +505,11 @@ export default function Artist(props: ArtistProps) {
                             key={song.compositeId || index}
                             enabled={isOwnPage}
                             onDelete={() => deleteTape(song)}
+                            // Opens it in the recorder as it was saved
+                            onEdit={() => router.navigate({
+                                pathname: tabPath('recorder'),
+                                params: { editCompositeId: song.compositeId },
+                            })}
                             // The row's margins move to the swipe container,
                             // which clips to its own edges
                             containerStyle={styles.songRowSwipe}
