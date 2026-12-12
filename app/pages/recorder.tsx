@@ -258,17 +258,19 @@ export default function Recorder(props: RecorderProps) {
     }
   };
 
-  // A take can run up to 5 minutes, then stops itself. The timer shows how
-  // long it's been.
+  // A take stops itself at its longest: 5 minutes on a new tape, 1 minute
+  // over layers (only the first minute can be kept there). The timer shows
+  // how long it's been.
+  const takeLimit = clipDataList.length > 0 ? MAX_LAYER_SECONDS : MAX_TAKE_SECONDS;
   useEffect(() => {
     if (!isRecording) return;
     const timer = setInterval(() => {
       const seconds = NativeAudio.getRecordingTime?.() ?? 0;
       setRecordedSeconds(seconds);
-      if (seconds >= MAX_TAKE_SECONDS) stopRecording();
+      if (seconds >= takeLimit) stopRecording();
     }, 200);
     return () => clearInterval(timer);
-  }, [isRecording]);
+  }, [isRecording, takeLimit]);
 
   // Recording over layers: the start stays at 0:00 so your take stays lined
   // up with them; only the end handle moves (to cut what's left after you
@@ -605,7 +607,8 @@ export default function Recorder(props: RecorderProps) {
         playhead={player.isPlaying ? player.currentTime : undefined}
       />
       {/* Only when there's more than a minute to choose from */}
-      {longTake.length > MAX_LAYER_SECONDS && (
+      {/* (Over layers a take stops at a minute, give or take a fraction) */}
+      {longTake.length > MAX_LAYER_SECONDS + 0.5 && (
         <Text style={styles.takeHint}>Keep up to 1 minute of audio</Text>
       )}
     </View>
@@ -738,6 +741,9 @@ export default function Recorder(props: RecorderProps) {
           if (isRecording) {
             record(); // stops the take
           } else if (!takeInProgress) {
+            // Playing back: stop, so the count-in starts in quiet (the take
+            // plays the layers from the top when it starts)
+            if (player.isPlaying) player.pause();
             setTakeInProgress(true); // hide playback right away, before the countdown
             // Mic ready first, then the count-in (restarting the metronome
             // so its clicks line up with 3, 2, 1)
