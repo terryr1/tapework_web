@@ -607,10 +607,7 @@ export default function Recorder(props: RecorderProps) {
         playhead={player.isPlaying ? player.currentTime : undefined}
       />
       {/* Only when there's more than a minute to choose from */}
-      {/* (Over layers a take stops at a minute, give or take a fraction) */}
-      {longTake.length > MAX_LAYER_SECONDS + 0.5 && (
-        <Text style={styles.takeHint}>Keep up to 1 minute of audio</Text>
-      )}
+
     </View>
   ) : undefined;
   const rightContent = saving
@@ -823,12 +820,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 44,
   },
-  takeHint: {
-    color: 'rgba(255,255,255,0.6)',
-    fontSize: 12,
-    textAlign: 'center',
-    marginTop: -6,
-  },
+
 
   successOverlay: {
     position: 'absolute',
