@@ -597,7 +597,10 @@ export default function Recorder(props: RecorderProps) {
         }}
         playhead={player.isPlaying ? player.currentTime : undefined}
       />
-      <Text style={styles.takeHint}>Keep up to 1 minute of audio</Text>
+      {/* Only when there's more than a minute to choose from */}
+      {longTake.length > MAX_LAYER_SECONDS && (
+        <Text style={styles.takeHint}>Keep up to 1 minute of audio</Text>
+      )}
     </View>
   ) : undefined;
   const rightContent = saving

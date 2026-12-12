@@ -221,13 +221,15 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: 'white',
   },
+  // Same shape and place as the playback bar's head (playbackProgressBar.tsx),
+  // in red
   playhead: {
     position: 'absolute',
-    top: -3,
-    left: -1,
-    height: 12,
-    width: 2,
-    borderRadius: 1,
+    bottom: -4,
+    left: -2.5,
+    height: 15,
+    width: 5,
+    borderRadius: 5,
     backgroundColor: '#FF2400',
   },
   timeText: {
