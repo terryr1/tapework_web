@@ -104,6 +104,9 @@ export default function Recorder(props: RecorderProps) {
   const [longTake, setLongTake] = useState<{ length: number; start: number; end: number } | null>(null);
   // Cutting the chosen part out of the take: Save waits for it
   const [trimming, setTrimming] = useState(false);
+  // Loop button: the layers (and playback) repeat instead of playing once.
+  // Off again whenever the recorder closes (see below).
+  const [loop, setLoop] = useState(false);
   const trimToken = useRef(0);
   const [isRecording, setIsRecording] = useState(false);
   // Mic and noise reduction
@@ -111,6 +114,8 @@ export default function Recorder(props: RecorderProps) {
   // The take you hear (and save): cleaned up when noise reduction is on
   const audioUri = takeFiles ? (settings.denoise && takeFiles.clean ? takeFiles.clean : takeFiles.raw) : '';
   const player = useGlobalAudioPlayer();
+  // Leaving the recorder: the loop button's loop ends with it
+  useEffect(() => () => { player.setLoop(false); }, []);
   const nextPageAnimationValue = useSharedValue(0);
   const { accentColor } = useAccentColor();
   const [playing, setPlaying] = useState(false);
@@ -651,6 +656,8 @@ export default function Recorder(props: RecorderProps) {
         updateClip={needsRoom ? (index: number) => confirmRemoveLayer(index) : updateClip}
         pickToRemove={needsRoom}
         progressSlot={progressSlot}
+        loop={loop}
+        onLoopToggle={() => setLoop((on) => !on)}
       />
 
     </View>

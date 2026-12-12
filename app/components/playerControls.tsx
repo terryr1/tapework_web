@@ -68,6 +68,9 @@ type Props = {
     // Recorder: shown in place of the progress bar (the take's timer while
     // recording, or the slider that picks the minute to keep)
     progressSlot?: ReactNode;
+    // Recorder: the loop button's state (shown when onLoopToggle is given)
+    loop?: boolean;
+    onLoopToggle?: () => void;
 };
 
 export default function PlayerControls(props: Props) {
@@ -218,11 +221,15 @@ export default function PlayerControls(props: Props) {
         }, [streamUris])
     );
 
-    // Never loops, recording included: when the layers you're recording over
-    // end, the take keeps going over silence (it can run up to 5 minutes)
+    // Loops only when the recorder's loop button is on (playback and
+    // recording both). Off: when the layers you're recording over end, the
+    // take keeps going over silence (it can run up to 5 minutes).
+    // Only the screen in view sets it, and leaving a looping screen turns it
+    // off, so the feed never inherits the recorder's loop.
     useEffect(() => {
-        player.setLoop(false);
-    }, [props.isRecording])
+        if (!isFocused && !props.loop) return;
+        player.setLoop(isFocused && !!props.loop);
+    }, [isFocused, props.isRecording, props.loop])
 
     // useEffect(() => {
     //     player.setLoop(true)
@@ -338,6 +345,8 @@ export default function PlayerControls(props: Props) {
                     playPause: !recorderHidesPlayback,
                 } : undefined}
                 onRecord={() => props.onRecord()}
+                loop={props.loop}
+                onLoopToggle={props.onLoopToggle}
                 onPrev={() => props.onPrev()}
                 onPlayPause={async () => {
                     player.isPlaying ? await player.pause() : await play();
