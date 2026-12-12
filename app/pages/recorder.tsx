@@ -270,14 +270,20 @@ export default function Recorder(props: RecorderProps) {
     return () => clearInterval(timer);
   }, [isRecording]);
 
-  // Writes the part of a long take from start to end as your layer's files
+  // Recording over layers: your layer keeps its place against them, so it
+  // plays only between the handles (silent before the start handle). The
+  // layers are at most a minute long, so the handles stay in the take's
+  // first minute. A new tape (no layers): the part you keep starts it.
+  const overLayers = clipDataList.length > 0;
+
+  // Writes the part of a take from start to end as your layer's files
   // (noise reduction runs on that part only). A newer pick wins over one
   // still being cut.
   const trimTake = async (start: number, end: number) => {
     const token = ++trimToken.current;
     setTrimming(true);
     try {
-      const files = await NativeAudio.trimRecording?.(start, end);
+      const files = await NativeAudio.trimRecording?.(start, end, overLayers);
       if (token !== trimToken.current) return;
       if (files?.raw) setTakeFiles({ raw: files.raw, clean: files.clean });
       else throw new Error('trim returned no file');
@@ -583,12 +589,13 @@ export default function Recorder(props: RecorderProps) {
   ) : longTake && !takeInProgress ? (
     <View>
       <TakeWindowSlider
-        duration={longTake.length}
+        // Over layers, only the take's first minute lines up with them
+        duration={overLayers ? Math.min(longTake.length, MAX_LAYER_SECONDS) : longTake.length}
         start={longTake.start}
         end={longTake.end}
         // The bar covers the whole tape: your take or the layers under it,
         // whichever is longer (the player's length is the longest track)
-        span={Math.max(longTake.length, player.duration || 0)}
+        span={Math.max(overLayers ? Math.min(longTake.length, MAX_LAYER_SECONDS) : longTake.length, player.duration || 0)}
         maxLength={MAX_LAYER_SECONDS}
         onChange={(start, end) => setLongTake((t) => t && { ...t, start, end })}
         onChangeEnd={(start, end) => {
