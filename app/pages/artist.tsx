@@ -4,7 +4,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTabPath } from '../components/tabBar';
 import { getAuth } from "firebase/auth";
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, LayoutChangeEvent, Pressable, ScrollView, StyleSheet, TouchableOpacity, UIManager, View } from 'react-native';
+import { ActionSheetIOS, ActivityIndicator, Alert, LayoutChangeEvent, Platform, Pressable, ScrollView, StyleSheet, TouchableOpacity, UIManager, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useQueryClient } from '@tanstack/react-query';
 import { preloadSong } from '../api/mediaCache';
@@ -225,6 +225,20 @@ export default function Artist(props: ArtistProps) {
         ]);
     };
 
+    // The caret's menu: one choice, Block or Unblock, then the same confirm
+    const showNameMenu = () => {
+        const name = pageArtistName || 'this artist';
+        const choice = isBlocked ? `Unblock ${name}` : `Block ${name}`;
+        if (Platform.OS === 'ios') {
+            ActionSheetIOS.showActionSheetWithOptions(
+                { options: [choice, 'Cancel'], cancelButtonIndex: 1, destructiveButtonIndex: isBlocked ? undefined : 0 },
+                (index) => { if (index === 0) showMoreOptions(); },
+            );
+        } else {
+            showMoreOptions();
+        }
+    };
+
     const subscribe = () => {
         if (isBlocked) {
             showMoreOptions();
@@ -402,13 +416,24 @@ export default function Artist(props: ArtistProps) {
     const currentSongData = songs.find((song: any) => song.compositeId === clipId)?.compositeData;
     const { liked, toggleLike } = useLike(user, clipId || undefined, currentSongData);
 
+    // Someone else's page: a caret beside their name opens Block / Unblock
+    const hasNameMenu = !isLiked && user.uid !== artistId;
     const headerCenter =
         (<View style={{ alignItems: 'center' }}>
-            <View>
+            <TouchableOpacity
+                style={styles.headerTitleRow}
+                onPress={showNameMenu}
+                disabled={!hasNameMenu}
+                hitSlop={10}
+                accessibilityLabel={hasNameMenu ? `${pageArtistName}, more options` : undefined}
+            >
                 <BoldText style={styles.headerTitle} numberOfLines={1}>
                     {isLiked ? 'Liked' : pageArtistName}
                 </BoldText>
-            </View>
+                {hasNameMenu && (
+                    <MaterialSymbol name="keyboard_arrow_down" size={20} color="rgba(255,255,255,0.7)" />
+                )}
+            </TouchableOpacity>
             {!isLiked && subscriberCount !== null && (
                 <Text style={styles.headerSubtitle}>
                     {subscriberCount} follower{subscriberCount !== 1 ? 's' : ''}
@@ -419,10 +444,6 @@ export default function Artist(props: ArtistProps) {
     // Someone else's page: follow. Your own page: + to start a new recording.
     const headerRight = isLiked ? null : user.uid !== artistId ? (
         <View style={styles.headerActions}>
-            {/* More: block / unblock */}
-            <TouchableOpacity onPress={showMoreOptions} hitSlop={10} accessibilityLabel="More options">
-                <MaterialSymbol name="more_horiz" size={SYMBOL_SIZE.personAdd} color={textColor} />
-            </TouchableOpacity>
             <TouchableOpacity
                 onPress={() => subscribe()}
                 hitSlop={10}
@@ -484,7 +505,7 @@ export default function Artist(props: ArtistProps) {
 
                 {listResponse && songs.length === 0 && (
                     <Text style={styles.emptyText}>
-                        {isLiked ? 'Tap the heart on a tape to save it here' : isBlocked ? "You blocked this artist. Tap ··· to unblock." : 'No tapes yet'}
+                        {isLiked ? 'Tap the heart on a tape to save it here' : isBlocked ? "You blocked this artist. Tap the arrow by their name to unblock." : 'No tapes yet'}
                     </Text>
                 )}
 
@@ -651,7 +672,14 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between', // Centers content vertically
         alignItems: 'center', // Centers content horizontally
     },
+    headerTitleRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 2,
+        maxWidth: '100%',
+    },
     headerTitle: {
+        flexShrink: 1,
         fontSize: 17,
         color: '#fff',
         letterSpacing: 0.3,
