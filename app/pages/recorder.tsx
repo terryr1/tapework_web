@@ -98,8 +98,9 @@ export default function Recorder(props: RecorderProps) {
   const [takeFiles, setTakeFiles] = useState<{ raw: string; clean?: string } | null>(null);
   // Seconds recorded so far, for the timer while recording
   const [recordedSeconds, setRecordedSeconds] = useState(0);
-  // A take longer than a layer can be: its length, and the part you keep
-  // (your layer is that part, starting at 0:00 with the other layers)
+  // The last take's length and the part you keep, for the trim slider (any
+  // take, short or long). Your layer is that part, starting at 0:00 with
+  // the other layers.
   const [longTake, setLongTake] = useState<{ length: number; start: number; end: number } | null>(null);
   // Cutting the chosen part out of the take: Save waits for it
   const [trimming, setTrimming] = useState(false);
@@ -286,11 +287,13 @@ export default function Recorder(props: RecorderProps) {
     setIsRecording(false);
     try {
       // Up to a minute: writes the take as recorded and with background
-      // noise reduced. Longer: only measures it, and you pick the minute
-      // (the first one to start with).
+      // noise reduced, all of it kept to start with. Longer: only measures
+      // it, and the first minute is kept to start with. Either way the
+      // slider can then trim it.
       const files = await NativeAudio.stopRecording?.(MAX_LAYER_SECONDS);
       if (files?.raw) {
         setTakeFiles({ raw: files.raw, clean: files.clean });
+        setLongTake({ length: files.duration, start: 0, end: files.duration });
       } else if (files && files.duration > MAX_LAYER_SECONDS) {
         setLongTake({ length: files.duration, start: 0, end: MAX_LAYER_SECONDS });
         await trimTake(0, MAX_LAYER_SECONDS);
@@ -480,8 +483,8 @@ export default function Recorder(props: RecorderProps) {
   // Save top right; dimmed and disabled until there's a take and a name
   const canSave = !!audioUri && !isRecording && !trimming && recordingName.trim().length > 0;
 
-  // Below the title: the timer while recording, or for a long take the
-  // slider that picks the part to keep (otherwise the usual progress bar)
+  // Below the title: the timer while recording, or after a take the slider
+  // that picks the part to keep (before any take, the usual progress bar)
   const progressSlot = isRecording ? (
     <Text style={styles.takeTimer}>
       {formatClock(recordedSeconds)}
