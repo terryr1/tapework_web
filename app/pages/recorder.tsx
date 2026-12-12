@@ -586,6 +586,9 @@ export default function Recorder(props: RecorderProps) {
         duration={longTake.length}
         start={longTake.start}
         end={longTake.end}
+        // The bar covers the whole tape: your take or the layers under it,
+        // whichever is longer (the player's length is the longest track)
+        span={Math.max(longTake.length, player.duration || 0)}
         maxLength={MAX_LAYER_SECONDS}
         onChange={(start, end) => setLongTake((t) => t && { ...t, start, end })}
         onChangeEnd={(start, end) => {

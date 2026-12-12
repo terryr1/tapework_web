@@ -2,13 +2,18 @@ import React, { useRef, useState } from 'react';
 import { PanResponder, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { Text } from './text';
 
-// Picks the part of a long take to keep: a start and an end handle on the
-// take's timeline, at most `maxLength` apart. Dragging one handle past the
-// limit pulls the other along; dragging inside the selection moves it whole.
-// Looks like the playback bar: a 6pt track, the kept part filled in white.
+// Picks the part of a take to keep: a start and an end handle, at most
+// `maxLength` apart. Dragging one handle past the limit pulls the other
+// along; dragging inside the selection moves it whole.
+// The bar spans the whole tape (`span`: your take or the layers under it,
+// whichever is longer), so the playhead runs across all of it; the handles
+// only move within your take. Looks like the playback bar: a 6pt track,
+// the kept part filled in white, and past the end of your take the track is
+// fainter (only the layers under it play there).
 
 type Props = {
-  duration: number; // the whole take, seconds
+  duration: number; // your whole take, seconds (the handles stay within it)
+  span?: number; // the bar's length, seconds: the whole tape (at least duration)
   start: number;
   end: number;
   maxLength: number; // longest selection, seconds
@@ -16,7 +21,7 @@ type Props = {
   // While dragging (for the labels) and on release (to cut the take)
   onChange: (start: number, end: number) => void;
   onChangeEnd: (start: number, end: number) => void;
-  // Seconds into the selection being played, for a playhead
+  // Where the tape is playing, seconds from its start, for a playhead
   playhead?: number;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -34,6 +39,10 @@ const TOUCH_HEIGHT = 44;
 const HANDLE_GRAB = 22;
 
 type Grab = 'start' | 'end' | 'move';
+
+// The bar's length: the whole tape, never shorter than your take
+const spanOf = (p: { duration: number; span?: number }) =>
+  Math.max(p.span ?? 0, p.duration, 0.001);
 
 export default function TakeWindowSlider(props: Props) {
   const [width, setWidth] = useState(0);
@@ -76,11 +85,12 @@ export default function TakeWindowSlider(props: Props) {
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: (evt) => {
         const { duration, start, end } = latest.current;
+        const span = spanOf(latest.current);
         const w = widthRef.current;
         if (w <= 0 || duration <= 0) return;
         const x = evt.nativeEvent.locationX;
-        const startX = (start / duration) * w;
-        const endX = (end / duration) * w;
+        const startX = (start / span) * w;
+        const endX = (end / span) * w;
         // Nearest handle if close enough, else move the selection (or, outside
         // it, bring the nearer handle to the finger)
         const toStart = Math.abs(x - startX);
@@ -98,8 +108,8 @@ export default function TakeWindowSlider(props: Props) {
         drag.start = start;
         drag.end = end;
         if (drag.grab !== 'move' && Math.min(toStart, toEnd) > HANDLE_GRAB) {
-          // Jump the handle to the touch
-          const t = (x / w) * duration;
+          // Jump the handle to the touch (no further than your take's end)
+          const t = (x / w) * span;
           const [s, e] = drag.grab === 'start' ? fit(t, end, 'start') : fit(start, t, 'end');
           drag.start = s; drag.end = e;
           drag.start0 = s; drag.end0 = e; drag.x0 = x;
@@ -110,7 +120,7 @@ export default function TakeWindowSlider(props: Props) {
         const { duration } = latest.current;
         const w = widthRef.current;
         if (w <= 0 || duration <= 0) return;
-        const dt = (gesture.dx / w) * duration;
+        const dt = (gesture.dx / w) * spanOf(latest.current);
         const [s, e] = drag.grab === 'move'
           ? fit(drag.start0 + dt, drag.end0 + dt, 'move')
           : drag.grab === 'start'
@@ -128,11 +138,13 @@ export default function TakeWindowSlider(props: Props) {
     }),
   ).current;
 
-  const duration = Math.max(props.duration, 0.001);
-  const startX = (props.start / duration) * width;
-  const endX = (props.end / duration) * width;
-  const playheadX = props.playhead !== undefined && props.playhead >= 0 && props.start + props.playhead <= props.end
-    ? ((props.start + props.playhead) / duration) * width
+  const span = spanOf(props);
+  const startX = (props.start / span) * width;
+  const endX = (props.end / span) * width;
+  // Your take's end on the bar: past it, only the layers under it play
+  const takeEndX = (props.duration / span) * width;
+  const playheadX = props.playhead !== undefined && props.playhead >= 0 && props.playhead <= span
+    ? (props.playhead / span) * width
     : null;
 
   return (
@@ -147,6 +159,10 @@ export default function TakeWindowSlider(props: Props) {
         {...panResponder.panHandlers}
       >
         <View pointerEvents="none" style={styles.track}>
+          {/* Past your take: the layers under it, fainter */}
+          {takeEndX < width - 0.5 && (
+            <View style={[styles.layersOnly, { left: takeEndX, width: width - takeEndX }]} />
+          )}
           {/* The part that's kept */}
           <View style={[styles.selected, { left: startX, width: Math.max(endX - startX, 0) }]} />
           {playheadX !== null && (
@@ -176,6 +192,14 @@ const styles = StyleSheet.create({
     flex: 1,
     height: TOUCH_HEIGHT,
     justifyContent: 'center',
+  },
+  layersOnly: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    borderTopRightRadius: 5,
+    borderBottomRightRadius: 5,
+    backgroundColor: 'rgba(0,0,0,0.35)',
   },
   track: {
     height: 6,
