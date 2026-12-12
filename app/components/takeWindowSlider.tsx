@@ -23,6 +23,9 @@ type Props = {
   onChangeEnd: (start: number, end: number) => void;
   // Where the tape is playing, seconds from its start, for a playhead
   playhead?: number;
+  // Recording over layers: the start stays at 0:00 (your take stays lined up
+  // with them) and only the end handle shows; any drag moves the end
+  fixedStart?: boolean;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 };
@@ -93,9 +96,12 @@ export default function TakeWindowSlider(props: Props) {
         const endX = (end / span) * w;
         // Nearest handle if close enough, else move the selection (or, outside
         // it, bring the nearer handle to the finger)
-        const toStart = Math.abs(x - startX);
+        // (Fixed start: only the end can be grabbed)
+        const toStart = latest.current.fixedStart ? Infinity : Math.abs(x - startX);
         const toEnd = Math.abs(x - endX);
-        if (Math.min(toStart, toEnd) <= HANDLE_GRAB) {
+        if (latest.current.fixedStart) {
+          drag.grab = 'end';
+        } else if (Math.min(toStart, toEnd) <= HANDLE_GRAB) {
           drag.grab = toStart <= toEnd ? 'start' : 'end';
         } else if (x > startX && x < endX) {
           drag.grab = 'move';
@@ -168,7 +174,9 @@ export default function TakeWindowSlider(props: Props) {
           {playheadX !== null && (
             <View style={[styles.playhead, { transform: [{ translateX: playheadX }] }]} />
           )}
-          <View style={[styles.handle, { transform: [{ translateX: startX }] }]} />
+          {!props.fixedStart && (
+            <View style={[styles.handle, { transform: [{ translateX: startX }] }]} />
+          )}
           <View style={[styles.handle, { transform: [{ translateX: endX }] }]} />
         </View>
       </View>

@@ -270,6 +270,11 @@ export default function Recorder(props: RecorderProps) {
     return () => clearInterval(timer);
   }, [isRecording]);
 
+  // Recording over layers: the start stays at 0:00 so your take stays lined
+  // up with them; only the end handle moves (to cut what's left after you
+  // stop), within the take's first minute. A new tape: both handles move.
+  const overLayers = clipDataList.length > 0;
+
   // Writes the part of a long take from start to end as your layer's files
   // (noise reduction runs on that part only). A newer pick wins over one
   // still being cut.
@@ -583,12 +588,14 @@ export default function Recorder(props: RecorderProps) {
   ) : longTake && !takeInProgress ? (
     <View>
       <TakeWindowSlider
-        duration={longTake.length}
+        // Over layers, only the take's first minute can be kept
+        duration={overLayers ? Math.min(longTake.length, MAX_LAYER_SECONDS) : longTake.length}
+        fixedStart={overLayers}
         start={longTake.start}
         end={longTake.end}
         // The bar covers the whole tape: your take or the layers under it,
         // whichever is longer (the player's length is the longest track)
-        span={Math.max(longTake.length, player.duration || 0)}
+        span={Math.max(overLayers ? Math.min(longTake.length, MAX_LAYER_SECONDS) : longTake.length, player.duration || 0)}
         maxLength={MAX_LAYER_SECONDS}
         onChange={(start, end) => setLongTake((t) => t && { ...t, start, end })}
         onChangeEnd={(start, end) => {
