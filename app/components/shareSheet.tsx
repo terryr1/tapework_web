@@ -171,7 +171,7 @@ function NewGroup({ followers, onBack, onCreated }: {
                 style={styles.input}
                 value={name}
                 onChangeText={setName}
-                placeholder="Group name, like your band's"
+                placeholder="Name your group"
                 placeholderTextColor="rgba(255,255,255,0.3)"
                 maxLength={MAX_GROUP_NAME}
                 selectionColor={RED}
