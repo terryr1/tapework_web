@@ -29,7 +29,7 @@ import {
 } from "react-native-reanimated";
 // import * as AudioInterface from 'tapework-audio-interface';
 import { loadSongInTwoSteps } from '../api/mediaCache';
-import { useClip, useRandomClip, useUserInfo } from '../api/tapeworkFunctions';
+import { Sharing, sharingOf, useClip, useRandomClip, useUserInfo } from '../api/tapeworkFunctions';
 import { useGlobalAudioPlayer } from '../components/AudioPlayerContext';
 import { useAccentColor } from '../components/ColorContext';
 import Header from '../components/header';
@@ -44,6 +44,7 @@ import { useMetronomeClicks, useMetronomeSettings } from '../components/metronom
 import { RecorderSettingsButton, useRecorderSettings } from '../components/recorderSettings';
 import { TutorialProvider, TutorialStep } from '../components/tutorial';
 import TakeWindowSlider from '../components/takeWindowSlider';
+import ShareSheet from '../components/shareSheet';
 
 // 75 -> "1:15"
 const formatClock = (seconds: number) => {
@@ -440,14 +441,14 @@ export default function Recorder(props: RecorderProps) {
 
   // Editing with no new take: your audio stays exactly as it is; the name,
   // the volumes and which layers stay are saved to the same tape
-  const saveEdit = async (title: string, keptClipIds: string, volumes: string) => {
+  const saveEdit = async (title: string, keptClipIds: string, volumes: string, sharing: Record<string, string>) => {
     setSaving(true);
     try {
       const idToken = await user.getIdToken();
       const res = await fetch(api('/update-composite'), {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${idToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ compositeId: editingId, title, clipIds: keptClipIds, volumes }),
+        body: JSON.stringify({ compositeId: editingId, title, clipIds: keptClipIds, volumes, ...sharing }),
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
@@ -463,14 +464,33 @@ export default function Recorder(props: RecorderProps) {
     }
   };
 
-  const onSave = async () => {
-    const title = recordingName.trim();
-    if (!title) return;
+  // Save: first ask who can hear it (the sheet), then save with that
+  const [shareOpen, setShareOpen] = useState(false);
+  const askWhoCanHear = () => {
+    if (!recordingName.trim() || saving) return;
     // Your own take turned off (or at 0%) would save a silent layer
     if (!newClipData.enabled || (newClipData.volume ?? 1) <= 0) {
       Alert.alert('Your take is turned off', 'Turn your tile back on to save your recording.');
       return;
     }
+    setShareOpen(true);
+  };
+  // Editing: the sheet starts on the tape's current sharing; new tapes on public
+  const initialSharing: Sharing = isEditing ? sharingOf(editedTape?.compositeData) : { visibility: 'public' };
+
+  const onSave = async (sharing: Sharing) => {
+    const title = recordingName.trim();
+    if (!title) return;
+    // Signed into the upload only when not public (or editing), the same
+    // rule as the server's
+    const sharingBody = sharing.visibility === 'public'
+      ? { visibility: 'public' }
+      : { visibility: sharing.visibility, ...(sharing.groupId ? { groupId: sharing.groupId } : {}) };
+    // (Editing always sends it, so a tape can be changed back to public)
+    const sharingHeaders: Record<string, string> = sharing.visibility === 'public' && !isEditing ? {} : {
+      'x-goog-meta-visibility': sharing.visibility,
+      ...(sharing.groupId ? { 'x-goog-meta-group-id': sharing.groupId } : {}),
+    };
     // Only the layers that are on (and above 0%) go into the new song, with
     // the volume each one is set to
     const kept = clipDataList.filter(clip => clip.enabled && (clip.volume ?? 1) > 0);
@@ -485,7 +505,7 @@ export default function Recorder(props: RecorderProps) {
     // Editing without re-recording: nothing to upload
     if (isEditing && !takeFiles) {
       const allVolumes = [volumes, newClipData.id ? `${newClipData.id}:${ownVolume}` : ''].filter(Boolean).join(',');
-      await saveEdit(title, keptClipIds, allVolumes);
+      await saveEdit(title, keptClipIds, allVolumes, sharingBody);
       return;
     }
 
@@ -510,6 +530,8 @@ export default function Recorder(props: RecorderProps) {
           ownVolume,
           // Editing: this take replaces your layer in that tape
           ...(isEditing ? { replaceCompositeId: editingId } : {}),
+          // Who can hear it
+          ...sharingBody,
         })
       });
       return response;
@@ -518,7 +540,7 @@ export default function Recorder(props: RecorderProps) {
     getUploadUrl()
       .then(async response => {
         // Daily limit reached (10 recordings a day): say so instead of failing quietly
-        if (response.status === 403 || response.status === 404) {
+        if (response.status === 400 || response.status === 403 || response.status === 404) {
           const body = await response.json().catch(() => ({}));
           if (body?.error === 'banned') Alert.alert('Account suspended', "This account can't post recordings.");
           else Alert.alert("Couldn't save your recording", body?.message ?? 'Please try again.');
@@ -546,6 +568,7 @@ export default function Recorder(props: RecorderProps) {
               ...(volumes ? { 'x-goog-meta-volumes': volumes } : {}),
               'x-goog-meta-own-volume': ownVolume,
               ...(isEditing ? { 'x-goog-meta-replace-composite': editingId } : {}),
+              ...sharingHeaders,
             },
           });
           // fetch doesn't throw on a rejected upload, so check the status
@@ -612,7 +635,7 @@ export default function Recorder(props: RecorderProps) {
   ) : undefined;
   const rightContent = saving
     ? <ActivityIndicator color="#FF2400" accessibilityLabel="Saving" />
-    : (<TouchableOpacity onPress={async () => await onSave()} disabled={!canSave} hitSlop={10}>
+    : (<TouchableOpacity onPress={askWhoCanHear} disabled={!canSave} hitSlop={10}>
       <Text style={[styles.headerAction, !canSave && styles.headerActionDisabled]}>Save</Text>
     </TouchableOpacity>);
 
@@ -671,6 +694,17 @@ export default function Recorder(props: RecorderProps) {
   return (
     <TutorialProvider page="recorder" steps={RECORDER_TUTORIAL} ready={!needsRoom}>
     <View style={styles.container}>
+      {/* Save: who can hear it. Closes as saving starts; Save's spinner in
+          the header shows the upload. */}
+      <ShareSheet
+        visible={shareOpen}
+        initial={initialSharing}
+        onCancel={() => setShareOpen(false)}
+        onConfirm={(sharing) => {
+          setShareOpen(false);
+          onSave(sharing);
+        }}
+      />
       <RecordCountdownModal
         modalVisible={modalVisible}
         updateModalVisible={setModalVisible}

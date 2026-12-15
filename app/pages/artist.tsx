@@ -8,7 +8,7 @@ import { ActionSheetIOS, ActivityIndicator, Alert, LayoutChangeEvent, Platform, 
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useQueryClient } from '@tanstack/react-query';
 import { preloadSong } from '../api/mediaCache';
-import { getClip, setBlocked, useArtistClips, useClip, useLike, useLikedClips, useUserInfo } from '../api/tapeworkFunctions';
+import { getClip, setBlocked, sharingOf, useArtistClips, useClip, useGroups, useLike, useLikedClips, useUserInfo } from '../api/tapeworkFunctions';
 import { useNowPlaying } from '../components/NowPlayingContext';
 import { useGlobalAudioPlayer } from '../components/AudioPlayerContext';
 import Header from '../components/header';
@@ -355,6 +355,18 @@ export default function Artist(props: ArtistProps) {
     // --- Deleting your own tapes (swipe a row left on your page, tap delete) ---
     const isOwnPage = !isLiked && user.uid === artistId;
 
+    // Your own page: each tape says who can hear it (public says nothing)
+    const { data: groupsData } = useGroups(user, isOwnPage);
+    const sharingLabel = (data: any) => {
+        const sharing = sharingOf(data);
+        if (sharing.visibility === 'private') return 'Only me';
+        if (sharing.visibility === 'followers') return 'Followers';
+        if (sharing.visibility === 'group') {
+            return groupsData?.groups.find((g) => g.groupId === sharing.groupId)?.name ?? 'Group';
+        }
+        return null;
+    };
+
     const deleteTape = async (song: any) => {
         const compositeId = song.compositeId;
         const wasCurrent = compositeId === clipId;
@@ -514,6 +526,8 @@ export default function Artist(props: ArtistProps) {
                     const isCurrent = song.compositeId === clipId;
                     const layers = data.clipIds?.length || 1;
                     const details = [
+                        // Your own tapes: who can hear them, unless public
+                        isOwnPage ? sharingLabel(data) : null,
                         // Liked songs come from different artists
                         isLiked ? data.artistName : null,
                         `${layers} ${layers === 1 ? 'layer' : 'layers'}`,

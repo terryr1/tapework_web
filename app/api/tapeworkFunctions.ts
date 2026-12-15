@@ -377,3 +377,47 @@ export async function uploadProfilePhoto(user: User, uri: string): Promise<'appr
     if (!putRes.ok) throw new ApiError(putRes.status, `photo upload failed (${putRes.status}): ${(await putRes.text()).slice(0, 200)}`);
     return waitForPhotoReview(user, reviewBefore);
 }
+
+// --- Sharing: who can see a tape (see tapework_service audience.ts) ---
+
+export type Visibility = 'public' | 'followers' | 'group' | 'private';
+export type Sharing = { visibility: Visibility; groupId?: string | null };
+export type Person = { userId: string; name: string; handle: string };
+export type SharingGroup = { groupId: string; name: string; memberIds: string[]; members: Person[] };
+
+/** A tape's sharing, with anything missing read as public (older tapes) */
+export const sharingOf = (data: any): Sharing => {
+    const v = data?.visibility;
+    if (v === 'followers' || v === 'private') return { visibility: v };
+    if (v === 'group' && typeof data?.groupId === 'string') return { visibility: 'group', groupId: data.groupId };
+    return { visibility: 'public' };
+};
+
+const getGroups = async (user: User): Promise<{ groups: SharingGroup[]; followers: Person[] }> => {
+    const idToken = await user.getIdToken();
+    const response = await fetch(`${GATEWAY_URL}/get-groups`, { headers: { Authorization: `Bearer ${idToken}` } });
+    return readJson(response, 'getGroups');
+};
+
+/** Your sharing groups, and your followers to pick members from */
+export function useGroups(user: User | null, enabled = true) {
+    return useQuery({
+        queryKey: ['groups', user?.uid],
+        queryFn: () => getGroups(user!),
+        enabled: !!user && enabled,
+        staleTime: staleTime,
+    });
+}
+
+/** Makes a group (no groupId) or changes one. Throws with the server's message. */
+export async function saveGroup(user: User, group: { groupId?: string; name: string; memberIds: string[] }) {
+    const idToken = await user.getIdToken();
+    const res = await fetch(`${GATEWAY_URL}/save-group`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(group),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new ApiError(res.status, body?.message ?? `save group failed (${res.status})`);
+    return body as { groupId: string; name: string; memberIds: string[] };
+}
