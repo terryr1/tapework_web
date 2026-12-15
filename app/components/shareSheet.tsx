@@ -64,7 +64,7 @@ export default function ShareSheet({ visible, initial, saving, onCancel, onConfi
                                 <Option icon="group" label="All followers" detail="Only people who follow you"
                                     selected={isPicked({ visibility: 'followers' })}
                                     onPress={() => setPicked({ visibility: 'followers' })} />
-                                <Option icon="lock" label="Only me" detail="Private"
+                                <Option icon="lock" label="Private" detail="Only you"
                                     selected={isPicked({ visibility: 'private' })}
                                     onPress={() => setPicked({ visibility: 'private' })} />
                                 {isLoading && <ActivityIndicator color="rgba(255,255,255,0.5)" style={{ marginVertical: 12 }} />}

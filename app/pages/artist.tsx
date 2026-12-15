@@ -359,7 +359,7 @@ export default function Artist(props: ArtistProps) {
     const { data: groupsData } = useGroups(user, isOwnPage);
     const sharingLabel = (data: any) => {
         const sharing = sharingOf(data);
-        if (sharing.visibility === 'private') return 'Only me';
+        if (sharing.visibility === 'private') return 'Private';
         if (sharing.visibility === 'followers') return 'Followers';
         if (sharing.visibility === 'group') {
             return groupsData?.groups.find((g) => g.groupId === sharing.groupId)?.name ?? 'Group';
