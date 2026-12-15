@@ -3,7 +3,7 @@ import { api } from '@/services/env';
 
 // Longest layer, matching the server's limit (upload-limits.ts). A take can
 // run longer, up to MAX_TAKE_SECONDS: then you pick the part to keep.
-const MAX_LAYER_SECONDS = 60;
+const MAX_LAYER_SECONDS = 3 * 60;
 const MAX_TAKE_SECONDS = 5 * 60;
 // Most layers a song can have, your new take included (the album art's
 // largest layout; the server enforces it too)
@@ -259,9 +259,9 @@ export default function Recorder(props: RecorderProps) {
     }
   };
 
-  // A take stops itself at its longest: 5 minutes on a new tape, 1 minute
-  // over layers (only the first minute can be kept there). The timer shows
-  // how long it's been.
+  // A take stops itself at its longest: 5 minutes on a new tape, 3 minutes
+  // over layers (only the first 3 minutes can be kept there). The timer
+  // shows how long it's been.
   const takeLimit = clipDataList.length > 0 ? MAX_LAYER_SECONDS : MAX_TAKE_SECONDS;
   useEffect(() => {
     if (!isRecording) return;
@@ -275,7 +275,7 @@ export default function Recorder(props: RecorderProps) {
 
   // Recording over layers: the start stays at 0:00 so your take stays lined
   // up with them; only the end handle moves (to cut what's left after you
-  // stop), within the take's first minute. A new tape: both handles move.
+  // stop), within the take's first 3 minutes. A new tape: both handles move.
   const overLayers = clipDataList.length > 0;
 
   // Writes the part of a long take from start to end as your layer's files
@@ -307,9 +307,9 @@ export default function Recorder(props: RecorderProps) {
     setCountedIn(false);
     setIsRecording(false);
     try {
-      // Up to a minute: writes the take as recorded and with background
+      // Up to 3 minutes: writes the take as recorded and with background
       // noise reduced, all of it kept to start with. Longer: only measures
-      // it, and the first minute is kept to start with. Either way the
+      // it, and the first 3 minutes are kept to start with. Either way the
       // slider can then trim it.
       const files = await NativeAudio.stopRecording?.(MAX_LAYER_SECONDS);
       if (files?.raw) {
@@ -613,7 +613,7 @@ export default function Recorder(props: RecorderProps) {
   ) : longTake && !takeInProgress ? (
     <View>
       <TakeWindowSlider
-        // Over layers, only the take's first minute can be kept
+        // Over layers, only the take's first 3 minutes can be kept
         duration={overLayers ? Math.min(longTake.length, MAX_LAYER_SECONDS) : longTake.length}
         fixedStart={overLayers}
         start={longTake.start}
@@ -629,7 +629,6 @@ export default function Recorder(props: RecorderProps) {
         }}
         playhead={player.isPlaying ? player.currentTime : undefined}
       />
-      {/* Only when there's more than a minute to choose from */}
 
     </View>
   ) : undefined;
