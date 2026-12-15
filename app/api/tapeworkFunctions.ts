@@ -409,6 +409,17 @@ export function useGroups(user: User | null, enabled = true) {
     });
 }
 
+/** Deletes one of your groups. Its tapes then play only for you. */
+export async function deleteGroup(user: User, groupId: string) {
+    const idToken = await user.getIdToken();
+    const res = await fetch(`${GATEWAY_URL}/delete-group`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ groupId }),
+    });
+    if (!res.ok) throw new ApiError(res.status, `delete group failed (${res.status})`);
+}
+
 /** Makes a group (no groupId) or changes one. Throws with the server's message. */
 export async function saveGroup(user: User, group: { groupId?: string; name: string; memberIds: string[] }) {
     const idToken = await user.getIdToken();

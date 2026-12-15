@@ -4,7 +4,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
     ActivityIndicator, Alert, Dimensions, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View,
 } from 'react-native';
-import { Person, saveGroup, Sharing, useGroups } from '../api/tapeworkFunctions';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { deleteGroup, Person, saveGroup, Sharing, useGroups } from '../api/tapeworkFunctions';
+import SwipeToDelete from './swipeToDelete';
 import { MaterialSymbol, MaterialSymbolName } from './materialSymbols';
 import { BoldText, Text } from './text';
 
@@ -45,11 +47,32 @@ export default function ShareSheet({ visible, initial, saving, onCancel, onConfi
     const isPicked = (s: Sharing) =>
         picked.visibility === s.visibility && (s.visibility !== 'group' || picked.groupId === s.groupId);
 
+    // Swiped away: gone from the list at once. Tapes shared with it then
+    // play only for you. If it was picked, Public is picked instead.
+    const removeGroup = async (groupId: string) => {
+        if (!user) return false;
+        try {
+            await deleteGroup(user, groupId);
+        } catch (error) {
+            console.warn(error);
+            Alert.alert("Couldn't delete the group", 'Please try again.');
+            return false;
+        }
+        queryClient.setQueryData(['groups', user.uid], (old: any) =>
+            old ? { ...old, groups: old.groups.filter((g: any) => g.groupId !== groupId) } : old);
+        queryClient.invalidateQueries({ queryKey: ['groups', user.uid] });
+        if (picked.visibility === 'group' && picked.groupId === groupId) setPicked({ visibility: 'public' });
+        return true;
+    };
+
     // A group that was deleted since: nothing is picked until you choose
     const pickedGone = picked.visibility === 'group' && !isLoading && !groups.some((g) => g.groupId === picked.groupId);
 
     return (
         <Modal animationType="slide" transparent visible={visible} onRequestClose={onCancel}>
+            {/* A modal is its own window: swipes (deleting a group) need
+                their own gesture root in it */}
+            <GestureHandlerRootView style={{ flex: 1 }}>
             <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
                 <Pressable style={styles.backdrop} onPress={saving ? undefined : onCancel} />
                 <View style={styles.sheet}>
@@ -68,11 +91,14 @@ export default function ShareSheet({ visible, initial, saving, onCancel, onConfi
                                     selected={isPicked({ visibility: 'private' })}
                                     onPress={() => setPicked({ visibility: 'private' })} />
                                 {isLoading && <ActivityIndicator color="rgba(255,255,255,0.5)" style={{ marginVertical: 12 }} />}
+                                {/* Swipe a group left to delete it */}
                                 {groups.map((g) => (
-                                    <Option key={g.groupId} icon="diversity_3" label={g.name}
-                                        detail={g.members.map((m) => m.name || `@${m.handle}`).join(', ') || 'No one yet'}
-                                        selected={isPicked({ visibility: 'group', groupId: g.groupId })}
-                                        onPress={() => setPicked({ visibility: 'group', groupId: g.groupId })} />
+                                    <SwipeToDelete key={g.groupId} onDelete={() => removeGroup(g.groupId)}>
+                                        <Option icon="diversity_3" label={g.name}
+                                            detail={g.members.map((m) => m.name || `@${m.handle}`).join(', ') || 'No one yet'}
+                                            selected={isPicked({ visibility: 'group', groupId: g.groupId })}
+                                            onPress={() => setPicked({ visibility: 'group', groupId: g.groupId })} />
+                                    </SwipeToDelete>
                                 ))}
                                 <Option icon="add" label="New group" detail="Pick some of your followers"
                                     selected={false} onPress={() => setView('newGroup')} />
@@ -101,6 +127,7 @@ export default function ShareSheet({ visible, initial, saving, onCancel, onConfi
                     )}
                 </View>
             </KeyboardAvoidingView>
+            </GestureHandlerRootView>
         </Modal>
     );
 }
