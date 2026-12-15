@@ -539,7 +539,7 @@ export default function Recorder(props: RecorderProps) {
 
     getUploadUrl()
       .then(async response => {
-        // Daily limit reached (10 recordings a day): say so instead of failing quietly
+        // Daily limit reached (5 recordings a day, set on the server): say so instead of failing quietly
         if (response.status === 400 || response.status === 403 || response.status === 404) {
           const body = await response.json().catch(() => ({}));
           if (body?.error === 'banned') Alert.alert('Account suspended', "This account can't post recordings.");
@@ -548,7 +548,7 @@ export default function Recorder(props: RecorderProps) {
         }
         if (response.status === 429) {
           const body = await response.json().catch(() => ({}));
-          Alert.alert('Daily limit reached', body?.message ?? 'You can save up to 10 recordings a day. Try again tomorrow.');
+          Alert.alert('Daily limit reached', body?.message ?? 'You can save up to 5 recordings a day. Try again tomorrow.');
           return;
         }
         const data = await response.json();
