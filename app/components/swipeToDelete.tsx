@@ -16,12 +16,14 @@ type Props = {
     onEdit?: () => void;
     // When given, a share button shows left of edit
     onShare?: () => void;
+    // Called as the row starts to open, to get things ready (a group tape's link)
+    onOpen?: () => void;
     enabled?: boolean;
     containerStyle?: StyleProp<ViewStyle>;
 };
 
 /** A row that swipes left to reveal edit (optional) and delete buttons */
-export default function SwipeToDelete({ children, onDelete, onEdit, onShare, enabled = true, containerStyle }: Props) {
+export default function SwipeToDelete({ children, onDelete, onEdit, onShare, onOpen, enabled = true, containerStyle }: Props) {
     const swipeable = useRef<SwipeableMethods>(null);
     const [deleting, setDeleting] = useState(false);
 
@@ -58,6 +60,7 @@ export default function SwipeToDelete({ children, onDelete, onEdit, onShare, ena
             friction={1.5}
             rightThreshold={width / 2}
             overshootRight={false}
+            onSwipeableWillOpen={() => onOpen?.()}
             containerStyle={containerStyle}
             renderRightActions={(_progress, translation) => (
                 <Actions

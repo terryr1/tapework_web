@@ -87,8 +87,13 @@ export default function Player() {
   const [reportOpen, setReportOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   // Share tape: a link to the tape on screen (see useShareTape)
-  const { shareTape, shareSheet } = useShareTape(user);
-  const shareCurrentTape = () => shareTape(currentCompositeId, currentCompositeData?.title || 'a tape');
+  const { shareTape, prefetchLink, shareSheet } = useShareTape(user);
+  const shareCurrentTape = () => shareTape(currentCompositeId, currentCompositeData?.title || 'a tape', currentCompositeData);
+  // A group tape's link needs the server: get it as soon as the tape is on
+  // screen, so tapping share opens at once
+  useEffect(() => {
+    prefetchLink(currentCompositeId, currentCompositeData);
+  }, [currentCompositeId]);
   const { liked, toggleLike } = useLike(user, currentCompositeId, currentCompositeData);
 
   if (!user) {
@@ -265,19 +270,6 @@ export default function Player() {
           })}
           <View style={styles.dropdownDivider} />
 
-          {/* Share the tape on screen by link */}
-          <Pressable
-            style={({ pressed }) => [styles.dropdownItem, pressed && styles.dropdownItemPressed]}
-            disabled={!currentCompositeId}
-            onPress={() => {
-              setFeedMenuOpen(false);
-              shareCurrentTape();
-            }}
-          >
-            <BoldText style={styles.dropdownItemText}>Share tape</BoldText>
-            <MaterialSymbol name="ios_share" size={20} color="#111" />
-          </Pressable>
-
           {/* Report the song on screen */}
           <Pressable
             style={({ pressed }) => [styles.dropdownItem, pressed && styles.dropdownItemPressed]}
@@ -352,6 +344,8 @@ export default function Player() {
       />
 
       <PlayerControls
+        // Share button at the right of the name (a link to the tape on screen)
+        onShare={shareCurrentTape}
         continuePlayingOnSongChange
         onAdd={toggleLike}
         liked={liked}

@@ -365,7 +365,7 @@ export default function Artist(props: ArtistProps) {
 
     // Share a tape by link (see useShareTape); the sheet is for making a
     // group when the tape is private
-    const { shareTape, shareSheet } = useShareTape(user);
+    const { shareTape, prefetchLink, shareSheet } = useShareTape(user);
 
     // Your own page: each tape says who can hear it (public says nothing)
     const { data: groupsData } = useGroups(user, isOwnPage);
@@ -575,7 +575,8 @@ export default function Artist(props: ArtistProps) {
                             enabled={isOwnPage}
                             onDelete={() => deleteTape(song)}
                             // A link to the tape (a private one asks for a group first)
-                            onShare={() => shareTape(song.compositeId, data.title || 'a tape')}
+                            onShare={() => shareTape(song.compositeId, data.title || 'a tape', data)}
+                            onOpen={() => prefetchLink(song.compositeId, data)}
                             // Opens it in the recorder as it was saved
                             onEdit={() => router.navigate({
                                 pathname: tabPath('recorder'),

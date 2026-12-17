@@ -2,6 +2,7 @@ import Color from 'color';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
 import { useTabPath } from './tabBar';
+import { MaterialSymbol } from './materialSymbols';
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getLoadedSongKey, setLoadedSongKey } from '../api/mediaCache';
 import {
@@ -68,6 +69,8 @@ type Props = {
     // Recorder: shown in place of the progress bar (the take's timer while
     // recording, or the slider that picks the minute to keep)
     progressSlot?: ReactNode;
+    // Feed: a share button at the right of the name (shown when given)
+    onShare?: () => void;
     // Recorder: the loop button's state (shown when onLoopToggle is given)
     loop?: boolean;
     onLoopToggle?: () => void;
@@ -301,13 +304,29 @@ export default function PlayerControls(props: Props) {
                             <Text style={{ ...styles.artistName, color: Color(textColor).alpha(0.75).string() }} numberOfLines={1}>{props.clips.length > 0 ? props.clips[0].artistName : ''}</Text>
                         </View>
                     ) : (
-                        <TouchableOpacity ref={titleTarget} onPress={() => router.navigate({
+                        // The name and artist (tap to open the artist), with the
+                        // share button at the far right of the same row, in the
+                        // same column as the header's search icon above
+                        <View style={styles.titleRow}>
+                        <TouchableOpacity style={styles.titleText} ref={titleTarget} onPress={() => router.navigate({
                             pathname: tabPath('artist'),
                             params: { artistId: props.clips[0]?.artistId }
                         })}>
                             <BoldText style={{ ...styles.songName, color: textColor }} numberOfLines={1}>{props.clips.length > 0 ? props.clips[0].title : ''}</BoldText>
                             <Text style={{ ...styles.artistName, color: Color(textColor).alpha(0.75).string() }} numberOfLines={1}>{props.clips.length > 0 ? props.clips[0].artistName : ''}</Text>
                         </TouchableOpacity>
+                        {props.onShare && props.clips.length > 0 && (
+                            <Pressable
+                                style={styles.shareButton}
+                                onPress={props.onShare}
+                                hitSlop={12}
+                                accessibilityRole="button"
+                                accessibilityLabel="Share tape"
+                            >
+                                <MaterialSymbol name="ios_share" size={24} color={textColor} />
+                            </Pressable>
+                        )}
+                        </View>
                     )}
                 </View>
             </View>
@@ -395,6 +414,25 @@ const styles = StyleSheet.create({
     songTextWrapper: {
         width: '85%',
         alignItems: 'flex-start',
+    },
+    // The feed's name and artist, with the share button at the right end
+    titleRow: {
+        alignSelf: 'stretch',
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 12,
+    },
+    titleText: {
+        flexShrink: 1,
+    },
+    // A 24pt box at the row's right edge: the same size and edge as the
+    // header's search icon, so the two line up in one column
+    shareButton: {
+        width: 24,
+        height: 24,
+        alignItems: 'center',
+        justifyContent: 'center',
     },
     // Margins are 14pt smaller on each side than the visual gap, because the
     // progress bar's touch area adds that much invisible height around it.

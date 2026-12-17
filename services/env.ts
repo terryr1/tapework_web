@@ -18,6 +18,9 @@ export type AppEnv = 'beta' | 'production';
 type EnvConfig = {
     // API gateway: every server call goes through it
     gatewayUrl: string;
+    // The Firebase Hosting site shared tape links point at (<site>/t/<tape>);
+    // matches WEB_ORIGIN on the server
+    webOrigin: string;
     // Public storage for profile photos
     uploadsBucket: string;
     // Firebase web config (sign-in)
@@ -37,6 +40,7 @@ type EnvConfig = {
 const CONFIGS: Record<AppEnv, EnvConfig> = {
     beta: {
         gatewayUrl: 'https://tapework-6sddqqy7.uc.gateway.dev',
+        webOrigin: 'https://tapework-4d285.web.app',
         uploadsBucket: 'tapework-uploads',
         firebase: {
             apiKey: 'AIzaSyCfWQUB3u5odTNKu-s3pqzXI9yMn5l-i3k',
@@ -52,6 +56,7 @@ const CONFIGS: Record<AppEnv, EnvConfig> = {
     // Made with tapework_service/infra (Terraform)
     production: {
         gatewayUrl: 'https://tapework-gateway-a9gwmcj.uc.gateway.dev',
+        webOrigin: 'https://tapework-prod.web.app',
         uploadsBucket: 'tapework-prod-uploads',
         firebase: {
             apiKey: 'AIzaSyDgn6RtD_0iPZP8D54CVQtKNcf5m4lCrZw',
@@ -80,6 +85,7 @@ if (APP_ENV === 'production' && (!config.firebase.apiKey || !config.googleClient
 export const SUPPORT_EMAIL = 'tapeworkdev@gmail.com';
 
 export const GATEWAY_URL = config.gatewayUrl;
+export const WEB_ORIGIN = config.webOrigin;
 export const UPLOADS_BUCKET = config.uploadsBucket;
 export const FIREBASE_CONFIG = config.firebase;
 export const GOOGLE_CLIENT_ID = config.googleClientId;
