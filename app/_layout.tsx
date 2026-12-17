@@ -100,6 +100,8 @@ export default function RootLayout() {
               <Stack.Screen name="pages/player" options={{ headerShown: false }} />
               <Stack.Screen name="pages/recorder" options={{ headerShown: false }} />
               <Stack.Screen name="pages/profile" options={{ headerShown: false }} />
+              {/* A shared tape link (tapework-prod.web.app/t/<tape>) */}
+              <Stack.Screen name="t/[id]" options={{ headerShown: false }} />
             </Stack>
             </NowPlayingProvider>
           </AudioPlayerProvider>

@@ -21,6 +21,11 @@ type Props = {
     saving?: boolean;
     onCancel: () => void;
     onConfirm: (sharing: Sharing) => void;
+    // 'makeGroup': opens straight on "New group", to put a private tape in a
+    // group so it can be shared by link. The new group's id comes back
+    // through onGroupCreated instead of being picked.
+    mode?: 'pick' | 'makeGroup';
+    onGroupCreated?: (groupId: string) => void;
 };
 
 /**
@@ -28,7 +33,7 @@ type Props = {
  * only you, one of your groups, or a new group (a name and some of your
  * followers: a band, say).
  */
-export default function ShareSheet({ visible, initial, saving, onCancel, onConfirm }: Props) {
+export default function ShareSheet({ visible, initial, saving, onCancel, onConfirm, mode = 'pick', onGroupCreated }: Props) {
     const user = getAuth().currentUser;
     const queryClient = useQueryClient();
     const { data, isLoading } = useGroups(user, visible);
@@ -36,11 +41,12 @@ export default function ShareSheet({ visible, initial, saving, onCancel, onConfi
     const followers = data?.followers ?? [];
 
     const [picked, setPicked] = useState<Sharing>(initial);
-    const [view, setView] = useState<'pick' | 'newGroup'>('pick');
+    const startView = mode === 'makeGroup' ? 'newGroup' : 'pick';
+    const [view, setView] = useState<'pick' | 'newGroup'>(startView);
     useEffect(() => {
         if (visible) {
             setPicked(initial);
-            setView('pick');
+            setView(startView);
         }
     }, [visible]);
 
@@ -117,9 +123,16 @@ export default function ShareSheet({ visible, initial, saving, onCancel, onConfi
                     ) : (
                         <NewGroup
                             followers={followers}
-                            onBack={() => setView('pick')}
+                            hint={mode === 'makeGroup'
+                                ? 'Anyone who opens the link you share is added to this group, and hears this tape and the others you share with it.'
+                                : undefined}
+                            onBack={mode === 'makeGroup' ? onCancel : () => setView('pick')}
                             onCreated={(groupId) => {
                                 queryClient.invalidateQueries({ queryKey: ['groups', user?.uid] });
+                                if (mode === 'makeGroup') {
+                                    onGroupCreated?.(groupId);
+                                    return;
+                                }
                                 setPicked({ visibility: 'group', groupId });
                                 setView('pick');
                             }}
@@ -148,8 +161,9 @@ function Option({ icon, label, detail, selected, onPress }: {
 }
 
 /** A name, and some of your followers ticked */
-function NewGroup({ followers, onBack, onCreated }: {
+function NewGroup({ followers, hint, onBack, onCreated }: {
     followers: Person[];
+    hint?: string;
     onBack: () => void;
     onCreated: (groupId: string) => void;
 }) {
@@ -172,7 +186,8 @@ function NewGroup({ followers, onBack, onCreated }: {
         return next;
     });
 
-    const canCreate = name.trim().length > 0 && chosen.size > 0 && !creating;
+    // A group can start with no one: people join it with a tape's share link
+    const canCreate = name.trim().length > 0 && !creating;
     const create = async () => {
         if (!user || !canCreate) return;
         setCreating(true);
@@ -204,8 +219,11 @@ function NewGroup({ followers, onBack, onCreated }: {
                 selectionColor={RED}
                 autoFocus
             />
+            {!!hint && <Text style={styles.empty}>{hint}</Text>}
             {followers.length === 0 ? (
-                <Text style={styles.empty}>No one follows you yet. Once people follow you, you can add them to a group.</Text>
+                <Text style={styles.empty}>
+                    {"No one follows you yet, so there's no one to pick. You can still make the group, then share a tape's link to bring people in."}
+                </Text>
             ) : (
                 <>
                     {followers.length > 8 && (

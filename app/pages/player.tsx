@@ -5,11 +5,12 @@ import { useRouter } from 'expo-router';
 import { useTabPath } from '../components/tabBar';
 import { getAuth } from "firebase/auth";
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, FlatList, Modal, Pressable, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, FlatList, Modal, Pressable, Share, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNowPlaying } from '../components/NowPlayingContext';
 import { preloadSong } from '../api/mediaCache';
-import { getArtistClips, getPrevClip, getRandomClipUrl, setBlocked, useLike, useRandomClip } from '../api/tapeworkFunctions';
+import { getArtistClips, getPrevClip, getRandomClipUrl, getShareLink, setBlocked, setTapeSharing, useLike, useRandomClip } from '../api/tapeworkFunctions';
+import ShareSheet from '../components/shareSheet';
 import { MaterialSymbol, SYMBOL_SIZE } from '../components/materialSymbols';
 import ReportModal from '../components/reportModal';
 import FeedbackModal from '../components/feedbackModal';
@@ -85,6 +86,49 @@ export default function Player() {
   const [search, setSearch] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  // Share tape: your own private tape first needs a group to share it with
+  const [makeGroupOpen, setMakeGroupOpen] = useState(false);
+
+  // Gives the tape's link to the phone's share sheet (Messages, WhatsApp...).
+  // A group's tape carries the group's invite, so whoever opens the link
+  // joins the group. A private tape of yours asks for a group first.
+  const shareCurrentTape = async () => {
+    if (!currentCompositeId || !user) return;
+    try {
+      const result = await getShareLink(user, currentCompositeId);
+      if ('needsGroup' in result) {
+        Alert.alert(
+          'This tape is private',
+          'Make a group to share it with. Anyone who opens the link joins the group, and hears this tape and the others you share with it.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Make a group', onPress: () => setMakeGroupOpen(true) },
+          ],
+        );
+        return;
+      }
+      const title = currentCompositeData?.title || 'a tape';
+      await Share.share({ message: `Listen to "${title}" on Tapework: ${result.link}` });
+    } catch (error) {
+      console.warn(error);
+      Alert.alert("Couldn't share the tape", 'Please try again.');
+    }
+  };
+
+  // The new group is where the private tape goes; then the link can be shared
+  const putTapeInGroup = async (groupId: string) => {
+    setMakeGroupOpen(false);
+    if (!currentCompositeId || !user) return;
+    try {
+      await setTapeSharing(user, currentCompositeId, { visibility: 'group', groupId });
+      queryClient.invalidateQueries({ queryKey: ['artistClips'] });
+      queryClient.invalidateQueries({ queryKey: ['clip'] });
+      await shareCurrentTape();
+    } catch (error) {
+      console.warn(error);
+      Alert.alert("Couldn't put the tape in the group", 'Please try again.');
+    }
+  };
   const { liked, toggleLike } = useLike(user, currentCompositeId, currentCompositeData);
 
   if (!user) {
@@ -261,6 +305,19 @@ export default function Player() {
           })}
           <View style={styles.dropdownDivider} />
 
+          {/* Share the tape on screen by link */}
+          <Pressable
+            style={({ pressed }) => [styles.dropdownItem, pressed && styles.dropdownItemPressed]}
+            disabled={!currentCompositeId}
+            onPress={() => {
+              setFeedMenuOpen(false);
+              shareCurrentTape();
+            }}
+          >
+            <BoldText style={styles.dropdownItemText}>Share tape</BoldText>
+            <MaterialSymbol name="ios_share" size={20} color="#111" />
+          </Pressable>
+
           {/* Report the song on screen */}
           <Pressable
             style={({ pressed }) => [styles.dropdownItem, pressed && styles.dropdownItemPressed]}
@@ -320,6 +377,15 @@ export default function Player() {
         </View>
       </Modal>
 
+      {/* Sharing your own private tape: make the group it goes in */}
+      <ShareSheet
+        visible={makeGroupOpen}
+        mode="makeGroup"
+        initial={{ visibility: 'private' }}
+        onCancel={() => setMakeGroupOpen(false)}
+        onConfirm={() => { }}
+        onGroupCreated={putTapeInGroup}
+      />
       <ReportModal visible={reportOpen} onClose={() => setReportOpen(false)} compositeId={currentCompositeId} />
       <FeedbackModal visible={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
 

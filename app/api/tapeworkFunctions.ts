@@ -539,3 +539,56 @@ export function watchEditedTape(
         30000,
     );
 }
+
+// --- Sharing a tape by link ---
+
+/** What the server answers when asked for a tape's share link */
+export type ShareLinkResult = { link: string; visibility: Visibility } | { needsGroup: true };
+
+/** The link to share a tape you can hear (or, for your own private tape, that it needs a group first) */
+export async function getShareLink(user: User, compositeId: string): Promise<ShareLinkResult> {
+    const idToken = await user.getIdToken();
+    const res = await fetch(`${GATEWAY_URL}/share-tape`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ compositeId }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new ApiError(res.status, body?.message ?? `share failed (${res.status})`);
+    return body;
+}
+
+export type JoinTapeResult =
+    | { ok: true; artistId: string; compositeId: string; joined?: boolean; groupName?: string }
+    | { ok: false; reason: 'followers_only'; artistId: string; artistName: string }
+    | { ok: false; reason: 'full' | 'not_found' };
+
+/** Opens a shared link: joins the tape's group when the code is the group's, and says where to go */
+export async function joinTape(user: User, compositeId: string, code?: string): Promise<JoinTapeResult> {
+    const idToken = await user.getIdToken();
+    const res = await fetch(`${GATEWAY_URL}/join-tape`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ compositeId, ...(code ? { code } : {}) }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (res.ok) return { ok: true, ...body };
+    if (res.status === 403 && body?.error === 'followers_only') {
+        return { ok: false, reason: 'followers_only', artistId: body.artistId, artistName: body.artistName ?? '' };
+    }
+    if (res.status === 409) return { ok: false, reason: 'full' };
+    if (res.status === 404) return { ok: false, reason: 'not_found' };
+    throw new ApiError(res.status, `join failed (${res.status})`);
+}
+
+/** Changes only who can hear one of your tapes */
+export async function setTapeSharing(user: User, compositeId: string, sharing: Sharing) {
+    const idToken = await user.getIdToken();
+    const res = await fetch(`${GATEWAY_URL}/update-composite`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ compositeId, visibility: sharing.visibility, ...(sharing.groupId ? { groupId: sharing.groupId } : {}) }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new ApiError(res.status, body?.message ?? `sharing failed (${res.status})`);
+}

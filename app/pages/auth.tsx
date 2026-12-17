@@ -28,6 +28,7 @@ import { preloadSong } from '../api/mediaCache';
 import { SAVED_SONG_KEY } from '../components/NowPlayingContext';
 import { getRandomClipUrl, isProfileComplete, rememberSetupDone, uploadProfilePhoto, useUserInfo } from '../api/tapeworkFunctions';
 import { reportError } from '@/services/crashReporting';
+import { invitePath, takePendingInvite } from '@/services/invite';
 import { Reel } from '../components/mixtape/reel';
 import PlaybackProgressBar from '../components/playbackProgressBar';
 import { controlsBottomPadding } from '../components/tabBar';
@@ -91,6 +92,13 @@ export default function Auth() {
     const auth = getAuth();
     const insets = useSafeAreaInsets();
     const queryClient = useQueryClient();
+
+    // Signed in and set up: the feed, or the shared tape link they opened
+    // before they had an account
+    const goHome = async () => {
+        const pending = await takePendingInvite();
+        router.replace((pending ? invitePath(pending) : '/feed') as any);
+    };
 
     const {
         data: userResponse,
@@ -225,7 +233,7 @@ export default function Auth() {
                     userData: { ...(old?.userData ?? {}), name, handle },
                 }));
             }
-            router.replace('/feed');
+            goHome();
         }).catch((error) => {
             console.log(error);
             reportError(error, { where: 'account setup' });
@@ -243,7 +251,7 @@ export default function Auth() {
                 setSigningIn(false);
             } else {
                 if (user) rememberSetupDone(user.uid);
-                router.replace('/feed');
+                goHome();
             }
         }
     }, [userResponse])
