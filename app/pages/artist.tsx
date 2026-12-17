@@ -4,11 +4,11 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTabPath } from '../components/tabBar';
 import { getAuth } from "firebase/auth";
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, LayoutChangeEvent, Pressable, ScrollView, StyleSheet, TouchableOpacity, UIManager, View } from 'react-native';
+import { ActionSheetIOS, ActivityIndicator, Alert, LayoutChangeEvent, Platform, Pressable, ScrollView, StyleSheet, TouchableOpacity, UIManager, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useQueryClient } from '@tanstack/react-query';
 import { preloadSong } from '../api/mediaCache';
-import { getClip, setBlocked, useArtistClips, useClip, useLike, useLikedClips, useUserInfo } from '../api/tapeworkFunctions';
+import { getClip, setBlocked, sharingOf, useArtistClips, useClip, useGroups, useLike, useLikedClips, usePendingTapes, useUserInfo } from '../api/tapeworkFunctions';
 import { useNowPlaying } from '../components/NowPlayingContext';
 import { useGlobalAudioPlayer } from '../components/AudioPlayerContext';
 import Header from '../components/header';
@@ -112,6 +112,13 @@ export default function Artist(props: ArtistProps) {
     // The list on this page: the artist's songs, or your liked songs
     const listResponse = isLiked ? likedClipsResponse : artistClipsResponse;
     const songs = listResponse?.data ?? [];
+    // Tapes you just saved that the server is still making: shown at once
+    // as "Saving…" rows on your page (hidden the moment the real tape is in
+    // the list, so it never shows twice)
+    const allPending = usePendingTapes();
+    const pendingRows = (!isLiked && user.uid === artistId ? allPending : [])
+        .filter((p) => p.uid === user.uid)
+        .filter((p) => !songs.some((s: any) => !p.knownIds.includes(s.compositeId) && s.compositeData?.title === p.title));
     // Set when a song is tapped, so it plays as soon as it finishes loading
     const [playOnLoad, setPlayOnLoad] = useState(false);
 
@@ -223,6 +230,20 @@ export default function Artist(props: ArtistProps) {
             { text: 'Cancel', style: 'cancel' },
             { text: 'Block', style: 'destructive', onPress: () => changeBlocked(true) },
         ]);
+    };
+
+    // The caret's menu: one choice, Block or Unblock, then the same confirm
+    const showNameMenu = () => {
+        const name = pageArtistName || 'this artist';
+        const choice = isBlocked ? `Unblock ${name}` : `Block ${name}`;
+        if (Platform.OS === 'ios') {
+            ActionSheetIOS.showActionSheetWithOptions(
+                { options: [choice, 'Cancel'], cancelButtonIndex: 1, destructiveButtonIndex: isBlocked ? undefined : 0 },
+                (index) => { if (index === 0) showMoreOptions(); },
+            );
+        } else {
+            showMoreOptions();
+        }
     };
 
     const subscribe = () => {
@@ -341,6 +362,18 @@ export default function Artist(props: ArtistProps) {
     // --- Deleting your own tapes (swipe a row left on your page, tap delete) ---
     const isOwnPage = !isLiked && user.uid === artistId;
 
+    // Your own page: each tape says who can hear it (public says nothing)
+    const { data: groupsData } = useGroups(user, isOwnPage);
+    const sharingLabel = (data: any) => {
+        const sharing = sharingOf(data);
+        if (sharing.visibility === 'private') return 'Private';
+        if (sharing.visibility === 'followers') return 'Followers';
+        if (sharing.visibility === 'group') {
+            return groupsData?.groups.find((g) => g.groupId === sharing.groupId)?.name ?? 'Group';
+        }
+        return null;
+    };
+
     const deleteTape = async (song: any) => {
         const compositeId = song.compositeId;
         const wasCurrent = compositeId === clipId;
@@ -402,13 +435,24 @@ export default function Artist(props: ArtistProps) {
     const currentSongData = songs.find((song: any) => song.compositeId === clipId)?.compositeData;
     const { liked, toggleLike } = useLike(user, clipId || undefined, currentSongData);
 
+    // Someone else's page: a caret beside their name opens Block / Unblock
+    const hasNameMenu = !isLiked && user.uid !== artistId;
     const headerCenter =
         (<View style={{ alignItems: 'center' }}>
-            <View>
+            <TouchableOpacity
+                style={styles.headerTitleRow}
+                onPress={showNameMenu}
+                disabled={!hasNameMenu}
+                hitSlop={10}
+                accessibilityLabel={hasNameMenu ? `${pageArtistName}, more options` : undefined}
+            >
                 <BoldText style={styles.headerTitle} numberOfLines={1}>
                     {isLiked ? 'Liked' : pageArtistName}
                 </BoldText>
-            </View>
+                {hasNameMenu && (
+                    <MaterialSymbol name="keyboard_arrow_down" size={20} color="rgba(255,255,255,0.7)" />
+                )}
+            </TouchableOpacity>
             {!isLiked && subscriberCount !== null && (
                 <Text style={styles.headerSubtitle}>
                     {subscriberCount} follower{subscriberCount !== 1 ? 's' : ''}
@@ -419,10 +463,6 @@ export default function Artist(props: ArtistProps) {
     // Someone else's page: follow. Your own page: + to start a new recording.
     const headerRight = isLiked ? null : user.uid !== artistId ? (
         <View style={styles.headerActions}>
-            {/* More: block / unblock */}
-            <TouchableOpacity onPress={showMoreOptions} hitSlop={10} accessibilityLabel="More options">
-                <MaterialSymbol name="more_horiz" size={SYMBOL_SIZE.personAdd} color={textColor} />
-            </TouchableOpacity>
             <TouchableOpacity
                 onPress={() => subscribe()}
                 hitSlop={10}
@@ -475,24 +515,47 @@ export default function Artist(props: ArtistProps) {
             <BottomFade>
             <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.listContent}>
                 <Text style={styles.sectionLabel}>
-                    {isLiked ? 'LIKED' : 'TAPES'}{songs.length > 0 ? `  ·  ${songs.length}` : ''}
+                    {isLiked ? 'LIKED' : 'TAPES'}{songs.length + pendingRows.length > 0 ? `  ·  ${songs.length + pendingRows.length}` : ''}
                 </Text>
 
                 {!listResponse && (
                     <ActivityIndicator color="rgba(255,255,255,0.5)" style={{ marginTop: 24 }} />
                 )}
 
-                {listResponse && songs.length === 0 && (
+                {listResponse && songs.length === 0 && pendingRows.length === 0 && (
                     <Text style={styles.emptyText}>
-                        {isLiked ? 'Tap the heart on a tape to save it here' : isBlocked ? "You blocked this artist. Tap ··· to unblock." : 'No tapes yet'}
+                        {isLiked ? 'Tap the heart on a tape to save it here' : isBlocked ? "You blocked this artist. Tap the arrow by their name to unblock." : 'No tapes yet'}
                     </Text>
                 )}
+
+                {pendingRows.map((p) => (
+                    <View key={p.id} style={styles.songRowSwipe}>
+                        <View style={[styles.songRow, styles.songRowInSwipe]}>
+                            <View style={styles.songText}>
+                                <BoldText style={styles.songTitle} numberOfLines={1}>{p.title}</BoldText>
+                                <View style={styles.songDetailsRow}>
+                                    <Text style={styles.songDetails} numberOfLines={1}>
+                                        {[
+                                            sharingLabel(p.sharing),
+                                            `${p.layers} ${p.layers === 1 ? 'layer' : 'layers'}`,
+                                            p.duration ? formatDuration(p.duration) : null,
+                                            'Saving…',
+                                        ].filter(Boolean).join('  ·  ')}
+                                    </Text>
+                                </View>
+                            </View>
+                            <ActivityIndicator color="rgba(255,255,255,0.45)" />
+                        </View>
+                    </View>
+                ))}
 
                 {songs.map((song: any, index: number) => {
                     const data = song.compositeData || {};
                     const isCurrent = song.compositeId === clipId;
                     const layers = data.clipIds?.length || 1;
                     const details = [
+                        // Your own tapes: who can hear them, unless public
+                        isOwnPage ? sharingLabel(data) : null,
                         // Liked songs come from different artists
                         isLiked ? data.artistName : null,
                         `${layers} ${layers === 1 ? 'layer' : 'layers'}`,
@@ -505,6 +568,11 @@ export default function Artist(props: ArtistProps) {
                             key={song.compositeId || index}
                             enabled={isOwnPage}
                             onDelete={() => deleteTape(song)}
+                            // Opens it in the recorder as it was saved
+                            onEdit={() => router.navigate({
+                                pathname: tabPath('recorder'),
+                                params: { editCompositeId: song.compositeId },
+                            })}
                             // The row's margins move to the swipe container,
                             // which clips to its own edges
                             containerStyle={styles.songRowSwipe}
@@ -646,7 +714,14 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between', // Centers content vertically
         alignItems: 'center', // Centers content horizontally
     },
+    headerTitleRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 2,
+        maxWidth: '100%',
+    },
     headerTitle: {
+        flexShrink: 1,
         fontSize: 17,
         color: '#fff',
         letterSpacing: 0.3,

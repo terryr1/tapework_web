@@ -27,6 +27,14 @@ public class NativeAudioInterfaceModule: Module {
         ensureEngineRunning()
     }
 
+    /// A take's files for JS: { raw, clean, duration } (raw empty when the
+    /// take is too long to write whole)
+    private static func takeFiles(_ result: TapeRecorder.Result) -> [String: Any] {
+        var out: [String: Any] = ["raw": result.rawUri, "duration": result.duration]
+        if let clean = result.cleanUri { out["clean"] = clean }
+        return out
+    }
+
     // MARK: - Setup
 
     private func setupAudioSession() {
@@ -269,12 +277,19 @@ public class NativeAudioInterfaceModule: Module {
         }
 
         /// Stop and save the take: { raw, clean, duration }. `clean` is the
-        /// take with background noise reduced (null if that failed).
-        AsyncFunction("stopRecording") { () -> [String: Any]? in
-            guard let result = self.recorder.stop() else { return nil }
-            var out: [String: Any] = ["raw": result.rawUri, "duration": result.duration]
-            if let clean = result.cleanUri { out["clean"] = clean }
-            return out
+        /// take with background noise reduced (null if that failed). A take
+        /// longer than `maxSeconds` comes back with only its duration (raw
+        /// empty): pick the part to keep with trimRecording.
+        AsyncFunction("stopRecording") { (maxSeconds: Double?) -> [String: Any]? in
+            guard let result = self.recorder.stop(maxSeconds: maxSeconds ?? .infinity) else { return nil }
+            return NativeAudioInterfaceModule.takeFiles(result)
+        }
+
+        /// The part of the last take from `start` to `end` seconds, as
+        /// { raw, clean, duration } like stopRecording
+        AsyncFunction("trimRecording") { (start: Double, end: Double) -> [String: Any]? in
+            guard let result = self.recorder.trim(start: start, end: end) else { return nil }
+            return NativeAudioInterfaceModule.takeFiles(result)
         }
 
         /// Stop without keeping anything (leaving mid-take)

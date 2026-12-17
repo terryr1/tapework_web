@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
 import { api, GATEWAY_URL } from '@/services/env';
 import { User } from "firebase/auth";
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -376,4 +377,165 @@ export async function uploadProfilePhoto(user: User, uri: string): Promise<'appr
     });
     if (!putRes.ok) throw new ApiError(putRes.status, `photo upload failed (${putRes.status}): ${(await putRes.text()).slice(0, 200)}`);
     return waitForPhotoReview(user, reviewBefore);
+}
+
+// --- Sharing: who can see a tape (see tapework_service audience.ts) ---
+
+export type Visibility = 'public' | 'followers' | 'group' | 'private';
+export type Sharing = { visibility: Visibility; groupId?: string | null };
+export type Person = { userId: string; name: string; handle: string };
+export type SharingGroup = { groupId: string; name: string; memberIds: string[]; members: Person[] };
+
+/** A tape's sharing, with anything missing read as public (older tapes) */
+export const sharingOf = (data: any): Sharing => {
+    const v = data?.visibility;
+    if (v === 'followers' || v === 'private') return { visibility: v };
+    if (v === 'group' && typeof data?.groupId === 'string') return { visibility: 'group', groupId: data.groupId };
+    return { visibility: 'public' };
+};
+
+const getGroups = async (user: User): Promise<{ groups: SharingGroup[]; followers: Person[] }> => {
+    const idToken = await user.getIdToken();
+    const response = await fetch(`${GATEWAY_URL}/get-groups`, { headers: { Authorization: `Bearer ${idToken}` } });
+    return readJson(response, 'getGroups');
+};
+
+/** Your sharing groups, and your followers to pick members from */
+export function useGroups(user: User | null, enabled = true) {
+    return useQuery({
+        queryKey: ['groups', user?.uid],
+        queryFn: () => getGroups(user!),
+        enabled: !!user && enabled,
+        staleTime: staleTime,
+    });
+}
+
+/** Deletes one of your groups. Its tapes then play only for you. */
+export async function deleteGroup(user: User, groupId: string) {
+    const idToken = await user.getIdToken();
+    const res = await fetch(`${GATEWAY_URL}/delete-group`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ groupId }),
+    });
+    if (!res.ok) throw new ApiError(res.status, `delete group failed (${res.status})`);
+}
+
+/** Makes a group (no groupId) or changes one. Throws with the server's message. */
+export async function saveGroup(user: User, group: { groupId?: string; name: string; memberIds: string[] }) {
+    const idToken = await user.getIdToken();
+    const res = await fetch(`${GATEWAY_URL}/save-group`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(group),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new ApiError(res.status, body?.message ?? `save group failed (${res.status})`);
+    return body as { groupId: string; name: string; memberIds: string[] };
+}
+
+// --- Tapes you just saved: shown on your page at once ---
+// The server makes a tape a moment after its audio lands in storage, so for
+// a few seconds it isn't in your list yet. A tape you just saved is shown
+// at once as a "Saving…" row, while the app asks the server every second or
+// two; the real tape replaces the row as soon as it exists.
+
+export type PendingTape = {
+    id: string;
+    uid: string;
+    title: string;
+    layers: number;
+    duration?: number;
+    sharing: Sharing;
+    // The tapes already on your page when it was saved, to tell the new one
+    knownIds: string[];
+};
+
+let pendingTapes: PendingTape[] = [];
+const pendingListeners = new Set<() => void>();
+const setPendingTapes = (next: PendingTape[]) => {
+    pendingTapes = next;
+    pendingListeners.forEach((listener) => listener());
+};
+
+/** The tapes just saved that the server hasn't made yet */
+export const usePendingTapes = () =>
+    useSyncExternalStore(
+        (listener) => { pendingListeners.add(listener); return () => { pendingListeners.delete(listener); }; },
+        () => pendingTapes,
+    );
+
+const ownTapesKey = (uid: string) => ['artistClips', uid, uid];
+
+/**
+ * Asks for your tapes again every second or two (a little slower as it goes)
+ * until `done` is true of them or `maxMs` pass, updating the list each time.
+ */
+async function pollOwnTapes(
+    user: User,
+    queryClient: ReturnType<typeof useQueryClient>,
+    done: (tapes: any[]) => boolean,
+    maxMs: number,
+) {
+    const start = Date.now();
+    let wait = 1000;
+    while (Date.now() - start < maxMs) {
+        await new Promise((resolve) => setTimeout(resolve, wait));
+        wait = Math.min(wait + 500, 3000);
+        try {
+            const result = await getArtistClips(user, user.uid);
+            queryClient.setQueryData(ownTapesKey(user.uid), result);
+            if (done(result?.data ?? [])) return true;
+        } catch {
+            // Offline for a moment: try again
+        }
+    }
+    return false;
+}
+
+/** A new tape was saved: show it now, and swap in the real one when it's made */
+export function showSavedTape(
+    user: User,
+    queryClient: ReturnType<typeof useQueryClient>,
+    tape: { title: string; layers: number; duration?: number; sharing: Sharing },
+) {
+    const cached: any = queryClient.getQueryData(ownTapesKey(user.uid));
+    const knownIds: string[] = (cached?.data ?? []).map((s: any) => s.compositeId);
+    const item: PendingTape = { id: `pending-${Date.now()}-${Math.random()}`, uid: user.uid, knownIds, ...tape };
+    setPendingTapes([item, ...pendingTapes]);
+    pollOwnTapes(
+        user,
+        queryClient,
+        (tapes) => tapes.some((s) => !knownIds.includes(s.compositeId) && s.compositeData?.title === tape.title),
+        45000,
+    ).finally(() => setPendingTapes(pendingTapes.filter((p) => p.id !== item.id)));
+}
+
+/** Changes a tape's row on your page now (an edit just saved) */
+export function patchOwnTape(
+    queryClient: ReturnType<typeof useQueryClient>,
+    uid: string,
+    compositeId: string,
+    fields: Record<string, unknown>,
+) {
+    queryClient.setQueryData(ownTapesKey(uid), (old: any) =>
+        old?.data
+            ? { ...old, data: old.data.map((s: any) => s.compositeId === compositeId ? { ...s, compositeData: { ...s.compositeData, ...fields } } : s) }
+            : old);
+}
+
+/** After re-recording your layer in a tape: refresh until the server has swapped it in */
+export function watchEditedTape(
+    user: User,
+    queryClient: ReturnType<typeof useQueryClient>,
+    compositeId: string,
+) {
+    const cached: any = queryClient.getQueryData(ownTapesKey(user.uid));
+    const before = cached?.data?.find((s: any) => s.compositeId === compositeId)?.compositeData?.layerReplacedAt ?? 0;
+    pollOwnTapes(
+        user,
+        queryClient,
+        (tapes) => (tapes.find((s) => s.compositeId === compositeId)?.compositeData?.layerReplacedAt ?? 0) !== before,
+        30000,
+    );
 }

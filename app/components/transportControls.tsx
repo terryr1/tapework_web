@@ -57,6 +57,9 @@ type Props = {
     // Hide individual buttons (all shown by default). Hidden buttons keep
     // their space, so the others never move.
     show?: { prev?: boolean; playPause?: boolean; next?: boolean; add?: boolean };
+    // Recorder: a loop button left of the record button (shown when given)
+    loop?: boolean;
+    onLoopToggle?: () => void;
 };
 
 // Keeps a hidden button's space but makes it invisible (each hidden button is
@@ -92,7 +95,26 @@ export default function TransportControls(props: Props) {
         return (
             <View style={[styles.row, props.style]}>
                 <View style={styles.slot} />
-                <View style={styles.slot} />
+                {/* Loop: mirrors play/pause on the other side. Red when on. */}
+                {props.onLoopToggle ? (
+                    <TouchableOpacity
+                        style={styles.slot}
+                        onPress={props.onLoopToggle}
+                        hitSlop={8}
+                        accessibilityRole="switch"
+                        accessibilityLabel="Loop"
+                        accessibilityState={{ checked: !!props.loop }}
+                    >
+                        <MaterialSymbol
+                            name="repeat"
+                            scaleWithText
+                            size={iconSize.control}
+                            color={props.loop ? recorderColor : secondaryColor}
+                        />
+                    </TouchableOpacity>
+                ) : (
+                    <View style={styles.slot} />
+                )}
                 <TouchableOpacity ref={recordTarget} style={[styles.playSlot, styles.floating]} onPress={props.onRecord}>
                     <RecordShutter size="large" isRecording={props.isRecording} />
                 </TouchableOpacity>

@@ -16,8 +16,8 @@ import { BoldText, Text } from './text';
  *
  * The clicks are a generated WAV file (one per BPM, cached) played on its
  * own expo-audio player, so it doesn't touch the tape's tracks. The file is
- * a whole number of beats a bit over a minute long and loops, so the beat
- * never stumbles during a take (60s at most).
+ * a whole number of bars a bit over 5 minutes long (the longest take), so
+ * the beat never stumbles during a take.
  */
 
 export const MIN_BPM = 40;
@@ -25,8 +25,9 @@ export const MAX_BPM = 240;
 const DEFAULT_BPM = 120;
 const BEATS_PER_BAR = 4;
 const SAMPLE_RATE = 22050;
-// Longer than a full take plus its countdown
-const FILE_SECONDS = 66;
+// Longer than the longest take (5 minutes) plus its countdown, so it never
+// loops during a take. About 13 MB per BPM, made once and cached.
+const FILE_SECONDS = 5 * 60 + 6;
 const CLICK_SECONDS = 0.03;
 const STORAGE_BPM = 'metronome.bpm';
 const STORAGE_ON = 'metronome.on';
@@ -36,7 +37,8 @@ const clampBpm = (bpm: number) => Math.min(Math.max(Math.round(bpm), MIN_BPM), M
 /** 16-bit mono WAV of `bpm` clicks, a whole number of beats long */
 function clickWav(bpm: number): Uint8Array {
     const beatFrames = (60 / bpm) * SAMPLE_RATE;
-    const beats = Math.ceil((FILE_SECONDS * SAMPLE_RATE) / beatFrames);
+    // Whole bars, so if it ever does loop, beat 1 stays beat 1
+    const beats = Math.ceil((FILE_SECONDS * SAMPLE_RATE) / beatFrames / BEATS_PER_BAR) * BEATS_PER_BAR;
     const frames = Math.round(beats * beatFrames);
     const clickFrames = Math.round(CLICK_SECONDS * SAMPLE_RATE);
 
@@ -77,7 +79,8 @@ function clickWav(bpm: number): Uint8Array {
 
 /** The click file for this BPM, made the first time it's needed */
 function clickFile(bpm: number): string {
-    const file = new File(Paths.cache, `metronome-v1-${bpm}.wav`);
+    // v2: long enough for 5-minute takes (v1 files were 66 s)
+    const file = new File(Paths.cache, `metronome-v2-${bpm}.wav`);
     if (!file.exists) {
         file.create();
         file.write(clickWav(bpm));

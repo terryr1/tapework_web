@@ -2,7 +2,7 @@ import Color from 'color';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
 import { useTabPath } from './tabBar';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getLoadedSongKey, setLoadedSongKey } from '../api/mediaCache';
 import {
     Animated,
@@ -65,6 +65,12 @@ type Props = {
     editOptions?: EditOptions;
     // When the song changes while playing, start the new one automatically
     continuePlayingOnSongChange?: boolean;
+    // Recorder: shown in place of the progress bar (the take's timer while
+    // recording, or the slider that picks the minute to keep)
+    progressSlot?: ReactNode;
+    // Recorder: the loop button's state (shown when onLoopToggle is given)
+    loop?: boolean;
+    onLoopToggle?: () => void;
 };
 
 export default function PlayerControls(props: Props) {
@@ -215,9 +221,15 @@ export default function PlayerControls(props: Props) {
         }, [streamUris])
     );
 
+    // Loops only when the recorder's loop button is on (playback and
+    // recording both). Off: when the layers you're recording over end, the
+    // take keeps going over silence (it can run up to 5 minutes).
+    // Only the screen in view sets it, and leaving a looping screen turns it
+    // off, so the feed never inherits the recorder's loop.
     useEffect(() => {
-        props.isRecording ? player.setLoop(true) : player.setLoop(false);
-    }, [props.isRecording])
+        if (!isFocused && !props.loop) return;
+        player.setLoop(isFocused && !!props.loop);
+    }, [isFocused, props.isRecording, props.loop])
 
     // useEffect(() => {
     //     player.setLoop(true)
@@ -303,6 +315,9 @@ export default function PlayerControls(props: Props) {
             {/* Always rendered so the layout doesn't jump when the song finishes
                 loading. On the recorder it's hidden (invisible and untouchable,
                 but still taking its space) until there's audio with a length. */}
+            {props.progressSlot ? (
+                <View style={styles.progress}>{props.progressSlot}</View>
+            ) : (
             <View
                 style={recorderHidesPlayback && styles.progressHidden}
                 pointerEvents={recorderHidesPlayback ? 'none' : 'auto'}
@@ -316,6 +331,7 @@ export default function PlayerControls(props: Props) {
                     style={styles.progress}
                 />
             </View>
+            )}
 
             <TransportControls
                 isPlaying={player.isPlaying}
@@ -329,6 +345,8 @@ export default function PlayerControls(props: Props) {
                     playPause: !recorderHidesPlayback,
                 } : undefined}
                 onRecord={() => props.onRecord()}
+                loop={props.loop}
+                onLoopToggle={props.onLoopToggle}
                 onPrev={() => props.onPrev()}
                 onPlayPause={async () => {
                     player.isPlaying ? await player.pause() : await play();

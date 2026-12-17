@@ -11,6 +11,14 @@ export type RecordingInput = {
   active: boolean; // the one recording right now
 };
 
+/** A take's files: as recorded, and with background noise reduced (missing
+ * if that failed). raw is empty for a take too long to write whole. */
+export type TakeFiles = {
+  raw: string;
+  clean?: string;
+  duration: number; // seconds
+};
+
 export type RemoteCommand = 'play' | 'pause' | 'toggle' | 'next' | 'previous' | 'seek';
 
 export type RemoteCommandPayload = {

@@ -1,8 +1,10 @@
 import { ActivityIndicator, Alert, Platform, StyleSheet, TouchableOpacity } from 'react-native';
 import { api } from '@/services/env';
 
-// Longest recording, matching the server's limit (upload-limits.ts)
-const MAX_RECORDING_MS = 60 * 1000;
+// Longest layer, matching the server's limit (upload-limits.ts). A take can
+// run longer, up to MAX_TAKE_SECONDS: then you pick the part to keep.
+const MAX_LAYER_SECONDS = 3 * 60;
+const MAX_TAKE_SECONDS = 5 * 60;
 // Most layers a song can have, your new take included (the album art's
 // largest layout; the server enforces it too)
 const MAX_LAYERS = 9;
@@ -20,13 +22,14 @@ import { fetch } from 'expo/fetch';
 import { getAuth } from 'firebase/auth';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   useAnimatedStyle,
   useSharedValue
 } from "react-native-reanimated";
 // import * as AudioInterface from 'tapework-audio-interface';
 import { loadSongInTwoSteps } from '../api/mediaCache';
-import { useClip, useRandomClip, useUserInfo } from '../api/tapeworkFunctions';
+import { patchOwnTape, Sharing, sharingOf, showSavedTape, useClip, useRandomClip, useUserInfo, watchEditedTape } from '../api/tapeworkFunctions';
 import { useGlobalAudioPlayer } from '../components/AudioPlayerContext';
 import { useAccentColor } from '../components/ColorContext';
 import Header from '../components/header';
@@ -40,6 +43,14 @@ import { MaterialSymbol, SYMBOL_SIZE } from '../components/materialSymbols';
 import { useMetronomeClicks, useMetronomeSettings } from '../components/metronome';
 import { RecorderSettingsButton, useRecorderSettings } from '../components/recorderSettings';
 import { TutorialProvider, TutorialStep } from '../components/tutorial';
+import TakeWindowSlider from '../components/takeWindowSlider';
+import ShareSheet from '../components/shareSheet';
+
+// 75 -> "1:15"
+const formatClock = (seconds: number) => {
+  const s = Math.max(Math.round(seconds), 0);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
 
 // First-time walkthrough of the recorder
 const RECORDER_TUTORIAL: TutorialStep[] = [
@@ -87,20 +98,41 @@ export default function Recorder(props: RecorderProps) {
   const [recordingName, setRecordingName] = useState<string>('');
   // The take's files: as recorded, and with background noise reduced
   const [takeFiles, setTakeFiles] = useState<{ raw: string; clean?: string } | null>(null);
+  // Seconds recorded so far, for the timer while recording
+  const [recordedSeconds, setRecordedSeconds] = useState(0);
+  // The last take's length and the part you keep, for the trim slider (any
+  // take, short or long). Your layer is that part, starting at 0:00 with
+  // the other layers.
+  const [longTake, setLongTake] = useState<{ length: number; start: number; end: number } | null>(null);
+  // Cutting the chosen part out of the take: Save waits for it
+  const [trimming, setTrimming] = useState(false);
+  // Loop button: the layers (and playback) repeat instead of playing once.
+  // Off again whenever the recorder closes (see below).
+  const [loop, setLoop] = useState(false);
+  const trimToken = useRef(0);
   const [isRecording, setIsRecording] = useState(false);
   // Mic and noise reduction
   const settings = useRecorderSettings();
   // The take you hear (and save): cleaned up when noise reduction is on
   const audioUri = takeFiles ? (settings.denoise && takeFiles.clean ? takeFiles.clean : takeFiles.raw) : '';
   const player = useGlobalAudioPlayer();
+  // Leaving the recorder: the loop button's loop ends with it
+  useEffect(() => () => { player.setLoop(false); }, []);
   const nextPageAnimationValue = useSharedValue(0);
   const { accentColor } = useAccentColor();
   const [playing, setPlaying] = useState(false);
   const router = useRouter();
   // newRecording "1": start blank. Otherwise record over a song: compositeId
   // if given (feed or artist page's current song), else the feed's song.
-  const { newRecording, compositeId } = useLocalSearchParams<{ newRecording?: string; compositeId?: string }>();
-  const isNewRecording = String(newRecording) === '1';
+  // editCompositeId: edit one of your tapes. It opens as it was saved (your
+  // layer, the layers under it, the mix and the name). Save with no new
+  // take keeps your audio and saves the rest; record a new take and Save
+  // replaces your layer in that same tape.
+  const { newRecording, compositeId, editCompositeId } = useLocalSearchParams<{ newRecording?: string; compositeId?: string; editCompositeId?: string }>();
+  const editingId = typeof editCompositeId === 'string' && editCompositeId ? editCompositeId : '';
+  const isEditing = !!editingId;
+  const isNewRecording = !isEditing && String(newRecording) === '1';
+  const queryClient = useQueryClient();
   const [clipDataList, setClipDataList] = useState<ClipDetails[]>([]);
   const [newClipData, setNewClipData] = useState<ClipDetails>({
     title: '',
@@ -191,6 +223,11 @@ export default function Recorder(props: RecorderProps) {
   // count's last beat, and the quiet while you wait is a sample of the
   // room's background noise for the noise reduction
   const prepareTake = async () => {
+    // A new take replaces the last one, long or not
+    trimToken.current++;
+    setLongTake(null);
+    setTrimming(false);
+    setRecordedSeconds(0);
     try {
       // Recording again: silence your previous take (always the first loaded
       // track) so you only hear the layers. The new take replaces it.
@@ -222,15 +259,44 @@ export default function Recorder(props: RecorderProps) {
     }
   };
 
-  // Recordings are capped at 60 seconds: the take stops itself there (the
-  // server also rejects anything longer)
+  // A take stops itself at its longest: 5 minutes on a new tape, 3 minutes
+  // over layers (only the first 3 minutes can be kept there). The timer
+  // shows how long it's been.
+  const takeLimit = clipDataList.length > 0 ? MAX_LAYER_SECONDS : MAX_TAKE_SECONDS;
   useEffect(() => {
     if (!isRecording) return;
     const timer = setInterval(() => {
-      if ((NativeAudio.getRecordingTime?.() ?? 0) * 1000 >= MAX_RECORDING_MS) stopRecording();
+      const seconds = NativeAudio.getRecordingTime?.() ?? 0;
+      setRecordedSeconds(seconds);
+      if (seconds >= takeLimit) stopRecording();
     }, 200);
     return () => clearInterval(timer);
-  }, [isRecording]);
+  }, [isRecording, takeLimit]);
+
+  // Recording over layers: the start stays at 0:00 so your take stays lined
+  // up with them; only the end handle moves (to cut what's left after you
+  // stop), within the take's first 3 minutes. A new tape: both handles move.
+  const overLayers = clipDataList.length > 0;
+
+  // Writes the part of a long take from start to end as your layer's files
+  // (noise reduction runs on that part only). A newer pick wins over one
+  // still being cut.
+  const trimTake = async (start: number, end: number) => {
+    const token = ++trimToken.current;
+    setTrimming(true);
+    try {
+      const files = await NativeAudio.trimRecording?.(start, end);
+      if (token !== trimToken.current) return;
+      if (files?.raw) setTakeFiles({ raw: files.raw, clean: files.clean });
+      else throw new Error('trim returned no file');
+    } catch (e) {
+      if (token !== trimToken.current) return;
+      reportError(e, { where: 'trim take' });
+      Alert.alert("Couldn't cut that part", 'Please try moving the slider again.');
+    } finally {
+      if (token === trimToken.current) setTrimming(false);
+    }
+  };
 
   const stopping = useRef(false);
   const stopRecording = async () => {
@@ -241,9 +307,18 @@ export default function Recorder(props: RecorderProps) {
     setCountedIn(false);
     setIsRecording(false);
     try {
-      // Writes the take as recorded and with background noise reduced
-      const files = await NativeAudio.stopRecording?.();
-      if (files?.raw) setTakeFiles({ raw: files.raw, clean: files.clean });
+      // Up to 3 minutes: writes the take as recorded and with background
+      // noise reduced, all of it kept to start with. Longer: only measures
+      // it, and the first 3 minutes are kept to start with. Either way the
+      // slider can then trim it.
+      const files = await NativeAudio.stopRecording?.(MAX_LAYER_SECONDS);
+      if (files?.raw) {
+        setTakeFiles({ raw: files.raw, clean: files.clean });
+        setLongTake({ length: files.duration, start: 0, end: files.duration });
+      } else if (files && files.duration > MAX_LAYER_SECONDS) {
+        setLongTake({ length: files.duration, start: 0, end: MAX_LAYER_SECONDS });
+        await trimTake(0, MAX_LAYER_SECONDS);
+      }
     } catch (e) {
       reportError(e, { where: 'stop recording' });
       Alert.alert("Couldn't save the take", 'Please try recording again.');
@@ -290,10 +365,36 @@ export default function Recorder(props: RecorderProps) {
 
   // The song to record over. The feed and artist page store each song's data
   // as it's shown, so this is usually already cached.
-  const { data: chosenSongResponse } = useClip(user, compositeId || '');
+  const { data: chosenSongResponse } = useClip(user, compositeId || '', !isEditing);
   const backingSong = compositeId ? chosenSongResponse : randomClipResponse;
 
+  // Editing: the tape as saved. Its newest layer is yours (the tile you
+  // record on); the rest are the layers it was recorded over.
+  const { data: editedTape } = useClip(user, editingId, isEditing);
+  const editLoaded = useRef(false);
   useEffect(() => {
+    if (!isEditing || !editedTape?.clipData?.length || editLoaded.current) return;
+    const [own] = editedTape.clipData;
+    if (own?.artistId !== user.uid) {
+      Alert.alert("Can't edit this tape", 'You can only edit your own tapes.');
+      router.canGoBack() ? router.back() : router.navigate('/feed');
+      return;
+    }
+    editLoaded.current = true;
+    setRecordingName(editedTape.compositeData?.title || own.title || '');
+    const token = ++songToken.current;
+    let loaded: any[] = [];
+    loadSongInTwoSteps(editedTape.clipData, (update) => {
+      loaded = update(loaded);
+      const [mine, ...others] = loaded;
+      if (mine) setNewClipData((prev) => ({ ...prev, ...mine, enabled: true }));
+      setClipDataList(others);
+    }, () => token === songToken.current);
+  }, [isEditing, editedTape]);
+
+  useEffect(() => {
+    // Editing loads its layers above
+    if (isEditing) return;
     if (isNewRecording) {
       // Blank recording: no backing tracks. Also cancels a backing song that
       // was still loading when New was tapped.
@@ -310,6 +411,8 @@ export default function Recorder(props: RecorderProps) {
   }, [backingSong, isNewRecording]);
 
   useEffect(() => {
+    // Editing: your tile is your saved layer (set above)
+    if (isEditing) return;
     if (userResponse) {
       setNewClipData({
         title: 'New Recording',
@@ -329,15 +432,72 @@ export default function Recorder(props: RecorderProps) {
   // analysis later. The server still marks a song explicit when a layer it
   // keeps is explicit.)
 
-  const onSave = async () => {
-    const file = new File(audioUri);
-    const title = recordingName.trim();
-    if (!title) return;
+  // After saving: the tape's lists and players show the new version
+  const refreshTapes = () => {
+    queryClient.invalidateQueries({ queryKey: ['artistClips'] });
+    queryClient.invalidateQueries({ queryKey: ['clip'] });
+    queryClient.invalidateQueries({ queryKey: ['likedClips'] });
+  };
+
+  // Editing with no new take: your audio stays exactly as it is; the name,
+  // the volumes and which layers stay are saved to the same tape
+  const saveEdit = async (title: string, keptClipIds: string, volumes: string, sharing: Record<string, string>, picked: Sharing) => {
+    setSaving(true);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch(api('/update-composite'), {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ compositeId: editingId, title, clipIds: keptClipIds, volumes, ...sharing }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw Object.assign(new Error(`update-composite failed (${res.status})`), { message2: body?.message });
+      }
+      // Your page shows the changes at once, then the server's copy
+      patchOwnTape(queryClient, user.uid, editingId, {
+        title,
+        visibility: picked.visibility,
+        groupId: picked.groupId ?? undefined,
+        clipIds: [...keptClipIds.split(',').filter(Boolean), newClipData.id].filter(Boolean),
+      });
+      refreshTapes();
+      setSaveSuccess(true);
+    } catch (error: any) {
+      reportError(error, { where: 'save tape edit' });
+      Alert.alert("Couldn't save your changes", error?.message2 ?? 'Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Save: first ask who can hear it (the sheet), then save with that
+  const [shareOpen, setShareOpen] = useState(false);
+  const askWhoCanHear = () => {
+    if (!recordingName.trim() || saving) return;
     // Your own take turned off (or at 0%) would save a silent layer
     if (!newClipData.enabled || (newClipData.volume ?? 1) <= 0) {
       Alert.alert('Your take is turned off', 'Turn your tile back on to save your recording.');
       return;
     }
+    setShareOpen(true);
+  };
+  // Editing: the sheet starts on the tape's current sharing; new tapes on public
+  const initialSharing: Sharing = isEditing ? sharingOf(editedTape?.compositeData) : { visibility: 'public' };
+
+  const onSave = async (sharing: Sharing) => {
+    const title = recordingName.trim();
+    if (!title) return;
+    // Signed into the upload only when not public (or editing), the same
+    // rule as the server's
+    const sharingBody = sharing.visibility === 'public'
+      ? { visibility: 'public' }
+      : { visibility: sharing.visibility, ...(sharing.groupId ? { groupId: sharing.groupId } : {}) };
+    // (Editing always sends it, so a tape can be changed back to public)
+    const sharingHeaders: Record<string, string> = sharing.visibility === 'public' && !isEditing ? {} : {
+      'x-goog-meta-visibility': sharing.visibility,
+      ...(sharing.groupId ? { 'x-goog-meta-group-id': sharing.groupId } : {}),
+    };
     // Only the layers that are on (and above 0%) go into the new song, with
     // the volume each one is set to
     const kept = clipDataList.filter(clip => clip.enabled && (clip.volume ?? 1) > 0);
@@ -348,6 +508,15 @@ export default function Recorder(props: RecorderProps) {
 
     // Spinner in place of Save until the upload finishes (or fails)
     if (saving) return;
+
+    // Editing without re-recording: nothing to upload
+    if (isEditing && !takeFiles) {
+      const allVolumes = [volumes, newClipData.id ? `${newClipData.id}:${ownVolume}` : ''].filter(Boolean).join(',');
+      await saveEdit(title, keptClipIds, allVolumes, sharingBody, sharing);
+      return;
+    }
+
+    const file = new File(audioUri);
     setSaving(true);
 
     const getUploadUrl = async () => {
@@ -366,6 +535,10 @@ export default function Recorder(props: RecorderProps) {
           // The mix (signed into the upload link, so sent the same below)
           ...(volumes ? { volumes } : {}),
           ownVolume,
+          // Editing: this take replaces your layer in that tape
+          ...(isEditing ? { replaceCompositeId: editingId } : {}),
+          // Who can hear it
+          ...sharingBody,
         })
       });
       return response;
@@ -373,14 +546,16 @@ export default function Recorder(props: RecorderProps) {
 
     getUploadUrl()
       .then(async response => {
-        // Daily limit reached (10 recordings a day): say so instead of failing quietly
-        if (response.status === 403) {
-          Alert.alert('Account suspended', "This account can't post recordings.");
+        // Daily limit reached (5 recordings a day, set on the server): say so instead of failing quietly
+        if (response.status === 400 || response.status === 403 || response.status === 404) {
+          const body = await response.json().catch(() => ({}));
+          if (body?.error === 'banned') Alert.alert('Account suspended', "This account can't post recordings.");
+          else Alert.alert("Couldn't save your recording", body?.message ?? 'Please try again.');
           return;
         }
         if (response.status === 429) {
           const body = await response.json().catch(() => ({}));
-          Alert.alert('Daily limit reached', body?.message ?? 'You can save up to 10 recordings a day. Try again tomorrow.');
+          Alert.alert('Daily limit reached', body?.message ?? 'You can save up to 5 recordings a day. Try again tomorrow.');
           return;
         }
         const data = await response.json();
@@ -399,10 +574,32 @@ export default function Recorder(props: RecorderProps) {
               'x-goog-meta-clip-ids': keptClipIds,
               ...(volumes ? { 'x-goog-meta-volumes': volumes } : {}),
               'x-goog-meta-own-volume': ownVolume,
+              ...(isEditing ? { 'x-goog-meta-replace-composite': editingId } : {}),
+              ...sharingHeaders,
             },
           });
           // fetch doesn't throw on a rejected upload, so check the status
           if (!put.ok) throw new Error(`upload failed (${put.status}): ${(await put.text()).slice(0, 300)}`);
+          // The server makes (or, editing, updates) the tape a moment after
+          // the upload. Your page shows it at once as "Saving…" (or, editing,
+          // with the new name and sharing) and swaps in the real one as soon
+          // as the server has it.
+          if (isEditing) {
+            patchOwnTape(queryClient, user.uid, editingId, {
+              title,
+              visibility: sharing.visibility,
+              groupId: sharing.groupId ?? undefined,
+            });
+            watchEditedTape(user, queryClient, editingId);
+          } else {
+            showSavedTape(user, queryClient, {
+              title,
+              layers: kept.length + 1,
+              duration: longTake ? Math.max(longTake.end - longTake.start, 0) : undefined,
+              sharing,
+            });
+          }
+          queryClient.invalidateQueries({ queryKey: ['likedClips'] });
           setSaveSuccess(true);
 
         } catch (error) {
@@ -427,10 +624,41 @@ export default function Recorder(props: RecorderProps) {
   </TouchableOpacity>);
 
   // Save top right; dimmed and disabled until there's a take and a name
-  const canSave = !!audioUri && !isRecording && recordingName.trim().length > 0;
+  // Editing can save without a new take (your saved layer stays)
+  const hasAudio = !!audioUri || (isEditing && !!newClipData.id);
+  const canSave = hasAudio && !isRecording && !trimming && recordingName.trim().length > 0;
+
+  // Below the title: the timer while recording, or after a take the slider
+  // that picks the part to keep (before any take, the usual progress bar)
+  const progressSlot = isRecording ? (
+    <Text style={styles.takeTimer}>
+      {formatClock(recordedSeconds)}
+    </Text>
+  ) : longTake && !takeInProgress ? (
+    <View>
+      <TakeWindowSlider
+        // Over layers, only the take's first 3 minutes can be kept
+        duration={overLayers ? Math.min(longTake.length, MAX_LAYER_SECONDS) : longTake.length}
+        fixedStart={overLayers}
+        start={longTake.start}
+        end={longTake.end}
+        // The bar covers the whole tape: your take or the layers under it,
+        // whichever is longer (the player's length is the longest track)
+        span={Math.max(overLayers ? Math.min(longTake.length, MAX_LAYER_SECONDS) : longTake.length, player.duration || 0)}
+        maxLength={MAX_LAYER_SECONDS}
+        onChange={(start, end) => setLongTake((t) => t && { ...t, start, end })}
+        onChangeEnd={(start, end) => {
+          player.pause();
+          trimTake(start, end);
+        }}
+        playhead={player.isPlaying ? player.currentTime : undefined}
+      />
+
+    </View>
+  ) : undefined;
   const rightContent = saving
     ? <ActivityIndicator color="#FF2400" accessibilityLabel="Saving" />
-    : (<TouchableOpacity onPress={async () => await onSave()} disabled={!canSave} hitSlop={10}>
+    : (<TouchableOpacity onPress={askWhoCanHear} disabled={!canSave} hitSlop={10}>
       <Text style={[styles.headerAction, !canSave && styles.headerActionDisabled]}>Save</Text>
     </TouchableOpacity>);
 
@@ -489,6 +717,17 @@ export default function Recorder(props: RecorderProps) {
   return (
     <TutorialProvider page="recorder" steps={RECORDER_TUTORIAL} ready={!needsRoom}>
     <View style={styles.container}>
+      {/* Save: who can hear it. Closes as saving starts; Save's spinner in
+          the header shows the upload. */}
+      <ShareSheet
+        visible={shareOpen}
+        initial={initialSharing}
+        onCancel={() => setShareOpen(false)}
+        onConfirm={(sharing) => {
+          setShareOpen(false);
+          onSave(sharing);
+        }}
+      />
       <RecordCountdownModal
         modalVisible={modalVisible}
         updateModalVisible={setModalVisible}
@@ -503,15 +742,22 @@ export default function Recorder(props: RecorderProps) {
       {saveSuccess && (
         <View style={styles.successOverlay}>
           <Text style={styles.successEmoji}>✅</Text>
-          <Text style={styles.successTitle}>Shared!</Text>
-          <Text style={styles.successSubtitle}>Your layer has been added to the feed</Text>
+          <Text style={styles.successTitle}>{isEditing ? 'Saved!' : 'Shared!'}</Text>
+          <Text style={styles.successSubtitle}>{isEditing ? 'Your tape has been updated' : 'Your layer has been added to the feed'}</Text>
           <View style={styles.successButtons}>
-            <TouchableOpacity style={styles.successSecondary} onPress={() => router.navigate('/feed')}>
-              <Text style={styles.successSecondaryText}>Back to feed</Text>
+            {/* Back to the page the recorder was opened from (feed, your
+                page, an artist's page...), like the header's back button */}
+            <TouchableOpacity style={styles.successSecondary} onPress={() => {
+              router.canGoBack() ? router.back() : router.navigate('/feed');
+            }}>
+              <Text style={styles.successSecondaryText}>Go back</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.successPrimary} onPress={() => { setSaveSuccess(false); setTakeFiles(null); }}>
-              <Text style={styles.successPrimaryText}>Record more</Text>
-            </TouchableOpacity>
+            {/* (Editing saves over the same tape, so there's nothing more to record) */}
+            {!isEditing && (
+              <TouchableOpacity style={styles.successPrimary} onPress={() => { setSaveSuccess(false); setTakeFiles(null); setLongTake(null); }}>
+                <Text style={styles.successPrimaryText}>Record more</Text>
+              </TouchableOpacity>
+            )}
           </View>
         </View>
       )}
@@ -528,7 +774,7 @@ export default function Recorder(props: RecorderProps) {
               denoise={settings.denoise}
               onChangeDenoise={settings.setDenoise}
               metronome={metronome}
-              disabled={isRecording || takeInProgress}
+              disabled={isRecording || takeInProgress || trimming}
             />
           )}
         backgroundImageSource={newClipData.artUri}
@@ -549,6 +795,9 @@ export default function Recorder(props: RecorderProps) {
           if (isRecording) {
             record(); // stops the take
           } else if (!takeInProgress) {
+            // Playing back: stop, so the count-in starts in quiet (the take
+            // plays the layers from the top when it starts)
+            if (player.isPlaying) player.pause();
             setTakeInProgress(true); // hide playback right away, before the countdown
             // Mic ready first, then the count-in (restarting the metronome
             // so its clicks line up with 3, 2, 1)
@@ -572,6 +821,9 @@ export default function Recorder(props: RecorderProps) {
         editOptions={{ onNameChange: (newName: string) => setRecordingName(newName), name: recordingName }}
         updateClip={needsRoom ? (index: number) => confirmRemoveLayer(index) : updateClip}
         pickToRemove={needsRoom}
+        progressSlot={progressSlot}
+        loop={loop}
+        onLoopToggle={() => setLoop((on) => !on)}
       />
 
     </View>
@@ -617,6 +869,15 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 14,
   },
+  // Same height as the progress bar it replaces, so nothing jumps
+  takeTimer: {
+    color: '#FF2400',
+    fontSize: 14,
+    fontVariant: ['tabular-nums'],
+    textAlign: 'center',
+    lineHeight: 44,
+  },
+
 
   successOverlay: {
     position: 'absolute',
