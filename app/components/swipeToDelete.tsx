@@ -14,12 +14,14 @@ type Props = {
     onDelete: () => Promise<boolean>;
     // When given, an edit button shows left of delete
     onEdit?: () => void;
+    // When given, a share button shows left of edit
+    onShare?: () => void;
     enabled?: boolean;
     containerStyle?: StyleProp<ViewStyle>;
 };
 
 /** A row that swipes left to reveal edit (optional) and delete buttons */
-export default function SwipeToDelete({ children, onDelete, onEdit, enabled = true, containerStyle }: Props) {
+export default function SwipeToDelete({ children, onDelete, onEdit, onShare, enabled = true, containerStyle }: Props) {
     const swipeable = useRef<SwipeableMethods>(null);
     const [deleting, setDeleting] = useState(false);
 
@@ -42,7 +44,13 @@ export default function SwipeToDelete({ children, onDelete, onEdit, enabled = tr
         onEdit?.();
     };
 
-    const width = ACTION_WIDTH * (onEdit ? 2 : 1);
+    const share = () => {
+        swipeable.current?.close();
+        onShare?.();
+    };
+
+    // Share, edit and delete: one button's width each
+    const width = ACTION_WIDTH * (1 + (onEdit ? 1 : 0) + (onShare ? 1 : 0));
 
     return (
         <ReanimatedSwipeable
@@ -58,6 +66,7 @@ export default function SwipeToDelete({ children, onDelete, onEdit, enabled = tr
                     deleting={deleting}
                     onDelete={remove}
                     onEdit={onEdit ? edit : undefined}
+                    onShare={onShare ? share : undefined}
                 />
             )}
         >
@@ -66,12 +75,13 @@ export default function SwipeToDelete({ children, onDelete, onEdit, enabled = tr
     );
 }
 
-function Actions({ translation, width, deleting, onDelete, onEdit }: {
+function Actions({ translation, width, deleting, onDelete, onEdit, onShare }: {
     translation: SharedValue<number>;
     width: number;
     deleting: boolean;
     onDelete: () => void;
     onEdit?: () => void;
+    onShare?: () => void;
 }) {
     // Slides in from the right edge with the row, so it never shows through
     // the (see-through) row while dragging
@@ -80,6 +90,18 @@ function Actions({ translation, width, deleting, onDelete, onEdit }: {
     }));
     return (
         <Animated.View style={[styles.actions, { width }, style]}>
+            {onShare && (
+                <Pressable
+                    style={[styles.button, styles.editButton]}
+                    onPress={onShare}
+                    disabled={deleting}
+                    accessibilityRole="button"
+                    accessibilityLabel="Share tape"
+                    hitSlop={6}
+                >
+                    <MaterialSymbol name="ios_share" size={24} color="#fff" />
+                </Pressable>
+            )}
             {onEdit && (
                 <Pressable
                     style={[styles.button, styles.editButton]}

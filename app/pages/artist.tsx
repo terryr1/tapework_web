@@ -16,6 +16,7 @@ import { ClipDetails } from '../components/mixtape/mixtape';
 import PlayerControls2, { ART_TO_PROGRESS_GAP } from '../components/playerControlsView2';
 import { MaterialSymbol, SYMBOL_SIZE } from '../components/materialSymbols';
 import SwipeToDelete from '../components/swipeToDelete';
+import { useShareTape } from '../components/useShareTape';
 import ExplicitBadge from '../components/explicitBadge';
 import { BoldText, Text } from '../components/text';
 import { getImageUrl, iconSize } from '../constants';
@@ -362,6 +363,10 @@ export default function Artist(props: ArtistProps) {
     // --- Deleting your own tapes (swipe a row left on your page, tap delete) ---
     const isOwnPage = !isLiked && user.uid === artistId;
 
+    // Share a tape by link (see useShareTape); the sheet is for making a
+    // group when the tape is private
+    const { shareTape, shareSheet } = useShareTape(user);
+
     // Your own page: each tape says who can hear it (public says nothing)
     const { data: groupsData } = useGroups(user, isOwnPage);
     const sharingLabel = (data: any) => {
@@ -488,6 +493,7 @@ export default function Artist(props: ArtistProps) {
         // Your own page only: the walkthrough points at its + button
         <TutorialProvider page="artist" steps={ARTIST_TUTORIAL} ready={isOwnPage}>
         <View style={styles.container}>
+            {shareSheet}
             <Header
                 leftContent={headerLeft}
                 rightContent={headerRight}
@@ -568,6 +574,8 @@ export default function Artist(props: ArtistProps) {
                             key={song.compositeId || index}
                             enabled={isOwnPage}
                             onDelete={() => deleteTape(song)}
+                            // A link to the tape (a private one asks for a group first)
+                            onShare={() => shareTape(song.compositeId, data.title || 'a tape')}
                             // Opens it in the recorder as it was saved
                             onEdit={() => router.navigate({
                                 pathname: tabPath('recorder'),
