@@ -1,6 +1,5 @@
 import { WEB_ORIGIN } from '@/services/env';
 import { useQueryClient } from '@tanstack/react-query';
-import * as Haptics from 'expo-haptics';
 import { User } from 'firebase/auth';
 import React, { useState } from 'react';
 import { Alert, Share } from 'react-native';
@@ -59,7 +58,6 @@ export function useShareTape(user: User | null) {
 
     const shareTape = async (compositeId: string | null | undefined, title: string, data?: any) => {
         if (!user || !compositeId) return;
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
         try {
             const visibility = data ? sharingOf(data).visibility : null;
             // Known without asking the server
