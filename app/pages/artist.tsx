@@ -8,7 +8,7 @@ import { ActionSheetIOS, ActivityIndicator, Alert, LayoutChangeEvent, Platform, 
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useQueryClient } from '@tanstack/react-query';
 import { preloadSong } from '../api/mediaCache';
-import { getClip, setBlocked, sharingOf, useArtistClips, useClip, useGroups, useLike, useLikedClips, useUserInfo } from '../api/tapeworkFunctions';
+import { getClip, setBlocked, sharingOf, useArtistClips, useClip, useGroups, useLike, useLikedClips, usePendingTapes, useUserInfo } from '../api/tapeworkFunctions';
 import { useNowPlaying } from '../components/NowPlayingContext';
 import { useGlobalAudioPlayer } from '../components/AudioPlayerContext';
 import Header from '../components/header';
@@ -112,6 +112,13 @@ export default function Artist(props: ArtistProps) {
     // The list on this page: the artist's songs, or your liked songs
     const listResponse = isLiked ? likedClipsResponse : artistClipsResponse;
     const songs = listResponse?.data ?? [];
+    // Tapes you just saved that the server is still making: shown at once
+    // as "Saving…" rows on your page (hidden the moment the real tape is in
+    // the list, so it never shows twice)
+    const allPending = usePendingTapes();
+    const pendingRows = (!isLiked && user.uid === artistId ? allPending : [])
+        .filter((p) => p.uid === user.uid)
+        .filter((p) => !songs.some((s: any) => !p.knownIds.includes(s.compositeId) && s.compositeData?.title === p.title));
     // Set when a song is tapped, so it plays as soon as it finishes loading
     const [playOnLoad, setPlayOnLoad] = useState(false);
 
@@ -508,18 +515,39 @@ export default function Artist(props: ArtistProps) {
             <BottomFade>
             <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.listContent}>
                 <Text style={styles.sectionLabel}>
-                    {isLiked ? 'LIKED' : 'TAPES'}{songs.length > 0 ? `  ·  ${songs.length}` : ''}
+                    {isLiked ? 'LIKED' : 'TAPES'}{songs.length + pendingRows.length > 0 ? `  ·  ${songs.length + pendingRows.length}` : ''}
                 </Text>
 
                 {!listResponse && (
                     <ActivityIndicator color="rgba(255,255,255,0.5)" style={{ marginTop: 24 }} />
                 )}
 
-                {listResponse && songs.length === 0 && (
+                {listResponse && songs.length === 0 && pendingRows.length === 0 && (
                     <Text style={styles.emptyText}>
                         {isLiked ? 'Tap the heart on a tape to save it here' : isBlocked ? "You blocked this artist. Tap the arrow by their name to unblock." : 'No tapes yet'}
                     </Text>
                 )}
+
+                {pendingRows.map((p) => (
+                    <View key={p.id} style={styles.songRowSwipe}>
+                        <View style={[styles.songRow, styles.songRowInSwipe]}>
+                            <View style={styles.songText}>
+                                <BoldText style={styles.songTitle} numberOfLines={1}>{p.title}</BoldText>
+                                <View style={styles.songDetailsRow}>
+                                    <Text style={styles.songDetails} numberOfLines={1}>
+                                        {[
+                                            sharingLabel(p.sharing),
+                                            `${p.layers} ${p.layers === 1 ? 'layer' : 'layers'}`,
+                                            p.duration ? formatDuration(p.duration) : null,
+                                            'Saving…',
+                                        ].filter(Boolean).join('  ·  ')}
+                                    </Text>
+                                </View>
+                            </View>
+                            <ActivityIndicator color="rgba(255,255,255,0.45)" />
+                        </View>
+                    </View>
+                ))}
 
                 {songs.map((song: any, index: number) => {
                     const data = song.compositeData || {};

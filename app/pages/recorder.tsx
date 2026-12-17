@@ -29,7 +29,7 @@ import {
 } from "react-native-reanimated";
 // import * as AudioInterface from 'tapework-audio-interface';
 import { loadSongInTwoSteps } from '../api/mediaCache';
-import { Sharing, sharingOf, useClip, useRandomClip, useUserInfo } from '../api/tapeworkFunctions';
+import { patchOwnTape, Sharing, sharingOf, showSavedTape, useClip, useRandomClip, useUserInfo, watchEditedTape } from '../api/tapeworkFunctions';
 import { useGlobalAudioPlayer } from '../components/AudioPlayerContext';
 import { useAccentColor } from '../components/ColorContext';
 import Header from '../components/header';
@@ -441,7 +441,7 @@ export default function Recorder(props: RecorderProps) {
 
   // Editing with no new take: your audio stays exactly as it is; the name,
   // the volumes and which layers stay are saved to the same tape
-  const saveEdit = async (title: string, keptClipIds: string, volumes: string, sharing: Record<string, string>) => {
+  const saveEdit = async (title: string, keptClipIds: string, volumes: string, sharing: Record<string, string>, picked: Sharing) => {
     setSaving(true);
     try {
       const idToken = await user.getIdToken();
@@ -454,6 +454,13 @@ export default function Recorder(props: RecorderProps) {
         const body = await res.json().catch(() => ({}));
         throw Object.assign(new Error(`update-composite failed (${res.status})`), { message2: body?.message });
       }
+      // Your page shows the changes at once, then the server's copy
+      patchOwnTape(queryClient, user.uid, editingId, {
+        title,
+        visibility: picked.visibility,
+        groupId: picked.groupId ?? undefined,
+        clipIds: [...keptClipIds.split(',').filter(Boolean), newClipData.id].filter(Boolean),
+      });
       refreshTapes();
       setSaveSuccess(true);
     } catch (error: any) {
@@ -505,7 +512,7 @@ export default function Recorder(props: RecorderProps) {
     // Editing without re-recording: nothing to upload
     if (isEditing && !takeFiles) {
       const allVolumes = [volumes, newClipData.id ? `${newClipData.id}:${ownVolume}` : ''].filter(Boolean).join(',');
-      await saveEdit(title, keptClipIds, allVolumes, sharingBody);
+      await saveEdit(title, keptClipIds, allVolumes, sharingBody, sharing);
       return;
     }
 
@@ -574,8 +581,25 @@ export default function Recorder(props: RecorderProps) {
           // fetch doesn't throw on a rejected upload, so check the status
           if (!put.ok) throw new Error(`upload failed (${put.status}): ${(await put.text()).slice(0, 300)}`);
           // The server makes (or, editing, updates) the tape a moment after
-          // the upload: refresh the page you go back to then
-          setTimeout(refreshTapes, 4000);
+          // the upload. Your page shows it at once as "Saving…" (or, editing,
+          // with the new name and sharing) and swaps in the real one as soon
+          // as the server has it.
+          if (isEditing) {
+            patchOwnTape(queryClient, user.uid, editingId, {
+              title,
+              visibility: sharing.visibility,
+              groupId: sharing.groupId ?? undefined,
+            });
+            watchEditedTape(user, queryClient, editingId);
+          } else {
+            showSavedTape(user, queryClient, {
+              title,
+              layers: kept.length + 1,
+              duration: longTake ? Math.max(longTake.end - longTake.start, 0) : undefined,
+              sharing,
+            });
+          }
+          queryClient.invalidateQueries({ queryKey: ['likedClips'] });
           setSaveSuccess(true);
 
         } catch (error) {
